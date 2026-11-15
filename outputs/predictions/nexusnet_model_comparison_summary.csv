@@ -1,0 +1,8 @@
+Partition,Model_Configuration,Decision_Threshold,Precision,Recall,F1_Score,PR_AUC,ROC_AUC,Dispatched_Alerts,True_Positives,False_Positives,False_Negatives,True_Negatives,Role_or_Status
+"Validation Set (2,000 rows)","Original Baseline HGB (69 Features, Default Params)",0.5,0.5128,0.5025,0.5076,0.4292,0.7682,195,100,95,99,1706,Original Baseline Validation
+"Validation Set (2,000 rows)","Improved HGB (88 Features, Tuned Params)",0.35,0.4556,0.5678,0.5056,0.4691,0.7778,248,113,135,86,1666,Improved Validation (Surveillance Mode)
+"Validation Set (2,000 rows)","Improved HGB (88 Features, Tuned Params)",0.5,0.5722,0.5377,0.5544,0.4691,0.7778,187,107,80,92,1721,Improved Validation (Balanced Reference)
+"Validation Set (2,000 rows)","Improved HGB (88 Features, Tuned Params)",0.55,0.5899,0.5276,0.557,0.4691,0.7778,178,105,73,94,1728,Improved Validation (Dispatch Mode)
+"Final Test Set (3,500 rows - Unseen)","Improved HGB (88 Features, Tuned Params)",0.35,0.4871,0.5279,0.5067,0.4519,0.7504,427,208,219,186,2887,FINAL_TEST_SURVEILLANCE_MODE
+"Final Test Set (3,500 rows - Unseen)","Improved HGB (88 Features, Tuned Params)",0.5,0.6013,0.467,0.5257,0.4519,0.7504,306,184,122,210,2984,FINAL_TEST_BALANCED_REFERENCE
+"Final Test Set (3,500 rows - Unseen)","Improved HGB (88 Features, Tuned Params)",0.55,0.6294,0.4569,0.5294,0.4519,0.7504,286,180,106,214,3000,FINAL_TEST_DISPATCH_MODE

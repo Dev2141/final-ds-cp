@@ -1,0 +1,16 @@
+# =============================================================================
+# NEXUSNET Render Infrastructure Blueprint (render.yaml)
+# =============================================================================
+services:
+  - type: web
+    name: nexusnet-backend
+    runtime: docker
+    dockerfilePath: Dockerfile
+    plan: free
+    region: oregon
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: "*"

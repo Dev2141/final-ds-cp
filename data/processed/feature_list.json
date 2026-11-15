@@ -1,0 +1,206 @@
+{
+  "total_feature_count": 69,
+  "feature_groups_count": 11,
+  "target_column": "GT_Degradation_Next_6h",
+  "groups": {
+    "current_telemetry": {
+      "description": "Current observation telemetry metrics at observation time t",
+      "features": [
+        "Signal_Strength_dBm",
+        "Latency_ms",
+        "Packet_Loss_pct",
+        "Throughput_Mbps",
+        "Connected_Users",
+        "Traffic_Load_pct",
+        "Call_Drop_Rate_pct",
+        "Resource_Utilization_pct"
+      ]
+    },
+    "lag_1": {
+      "description": "Telemetry metrics lagged by 1 scheduled observation (t-1, 6 hours prior)",
+      "features": [
+        "Signal_Strength_dBm_lag_1",
+        "Latency_ms_lag_1",
+        "Packet_Loss_pct_lag_1",
+        "Throughput_Mbps_lag_1",
+        "Connected_Users_lag_1",
+        "Traffic_Load_pct_lag_1",
+        "Call_Drop_Rate_pct_lag_1",
+        "Resource_Utilization_pct_lag_1"
+      ]
+    },
+    "lag_2": {
+      "description": "Telemetry metrics lagged by 2 scheduled observations (t-2, 12 hours prior)",
+      "features": [
+        "Signal_Strength_dBm_lag_2",
+        "Latency_ms_lag_2",
+        "Packet_Loss_pct_lag_2",
+        "Throughput_Mbps_lag_2",
+        "Connected_Users_lag_2",
+        "Traffic_Load_pct_lag_2",
+        "Call_Drop_Rate_pct_lag_2",
+        "Resource_Utilization_pct_lag_2"
+      ]
+    },
+    "delta_1": {
+      "description": "6-hour telemetry rate of change: Metric(t) - Metric(t-1)",
+      "features": [
+        "Signal_Strength_dBm_delta_1",
+        "Latency_ms_delta_1",
+        "Packet_Loss_pct_delta_1",
+        "Throughput_Mbps_delta_1",
+        "Connected_Users_delta_1",
+        "Traffic_Load_pct_delta_1",
+        "Call_Drop_Rate_pct_delta_1",
+        "Resource_Utilization_pct_delta_1"
+      ]
+    },
+    "rolling_mean_3": {
+      "description": "3-reading backward rolling mean over [t-2, t-1, t]",
+      "features": [
+        "Latency_ms_roll_mean_3",
+        "Packet_Loss_pct_roll_mean_3",
+        "Throughput_Mbps_roll_mean_3",
+        "Connected_Users_roll_mean_3",
+        "Traffic_Load_pct_roll_mean_3",
+        "Call_Drop_Rate_pct_roll_mean_3",
+        "Resource_Utilization_pct_roll_mean_3"
+      ]
+    },
+    "rolling_std_3": {
+      "description": "3-reading backward rolling standard deviation over [t-2, t-1, t]",
+      "features": [
+        "Latency_ms_roll_std_3",
+        "Packet_Loss_pct_roll_std_3",
+        "Throughput_Mbps_roll_std_3",
+        "Connected_Users_roll_std_3",
+        "Traffic_Load_pct_roll_std_3",
+        "Call_Drop_Rate_pct_roll_std_3",
+        "Resource_Utilization_pct_roll_std_3"
+      ]
+    },
+    "asset_context": {
+      "description": "One-hot encoded asset classification dummies",
+      "features": [
+        "Asset_Type_Base Station",
+        "Asset_Type_Macro Cell Tower",
+        "Asset_Type_Small Cell"
+      ]
+    },
+    "technology_context": {
+      "description": "One-hot encoded cellular technology generation dummies",
+      "features": [
+        "Technology_4G LTE",
+        "Technology_5G NR"
+      ]
+    },
+    "geographic_context": {
+      "description": "One-hot encoded continental and regional macro-geographic dummies",
+      "features": [
+        "Continent_Africa",
+        "Continent_Asia",
+        "Continent_Europe",
+        "Continent_North America",
+        "Continent_Oceania",
+        "Continent_South America",
+        "Region_APAC",
+        "Region_EMEA",
+        "Region_LATAM",
+        "Region_NA",
+        "Region_OCEANIA"
+      ]
+    },
+    "local_time_dynamics": {
+      "description": "Cyclical UTC and local-time diurnal dynamics and weekly cycle",
+      "features": [
+        "Local_Hour_Sin",
+        "Local_Hour_Cos",
+        "Is_Local_Peak_Hour",
+        "UTC_Hour_Sin",
+        "UTC_Hour_Cos",
+        "Day_Of_Week"
+      ]
+    },
+    "gateway_indicator": {
+      "description": "Architectural indicator distinguishing transport routing nodes from cellular radio antennas",
+      "features": [
+        "Is_Network_Gateway"
+      ]
+    }
+  },
+  "ordered_feature_names": [
+    "Signal_Strength_dBm",
+    "Latency_ms",
+    "Packet_Loss_pct",
+    "Throughput_Mbps",
+    "Connected_Users",
+    "Traffic_Load_pct",
+    "Call_Drop_Rate_pct",
+    "Resource_Utilization_pct",
+    "Signal_Strength_dBm_lag_1",
+    "Latency_ms_lag_1",
+    "Packet_Loss_pct_lag_1",
+    "Throughput_Mbps_lag_1",
+    "Connected_Users_lag_1",
+    "Traffic_Load_pct_lag_1",
+    "Call_Drop_Rate_pct_lag_1",
+    "Resource_Utilization_pct_lag_1",
+    "Signal_Strength_dBm_lag_2",
+    "Latency_ms_lag_2",
+    "Packet_Loss_pct_lag_2",
+    "Throughput_Mbps_lag_2",
+    "Connected_Users_lag_2",
+    "Traffic_Load_pct_lag_2",
+    "Call_Drop_Rate_pct_lag_2",
+    "Resource_Utilization_pct_lag_2",
+    "Signal_Strength_dBm_delta_1",
+    "Latency_ms_delta_1",
+    "Packet_Loss_pct_delta_1",
+    "Throughput_Mbps_delta_1",
+    "Connected_Users_delta_1",
+    "Traffic_Load_pct_delta_1",
+    "Call_Drop_Rate_pct_delta_1",
+    "Resource_Utilization_pct_delta_1",
+    "Latency_ms_roll_mean_3",
+    "Packet_Loss_pct_roll_mean_3",
+    "Throughput_Mbps_roll_mean_3",
+    "Connected_Users_roll_mean_3",
+    "Traffic_Load_pct_roll_mean_3",
+    "Call_Drop_Rate_pct_roll_mean_3",
+    "Resource_Utilization_pct_roll_mean_3",
+    "Latency_ms_roll_std_3",
+    "Packet_Loss_pct_roll_std_3",
+    "Throughput_Mbps_roll_std_3",
+    "Connected_Users_roll_std_3",
+    "Traffic_Load_pct_roll_std_3",
+    "Call_Drop_Rate_pct_roll_std_3",
+    "Resource_Utilization_pct_roll_std_3",
+    "Asset_Type_Base Station",
+    "Asset_Type_Macro Cell Tower",
+    "Asset_Type_Small Cell",
+    "Technology_4G LTE",
+    "Technology_5G NR",
+    "Continent_Africa",
+    "Continent_Asia",
+    "Continent_Europe",
+    "Continent_North America",
+    "Continent_Oceania",
+    "Continent_South America",
+    "Region_APAC",
+    "Region_EMEA",
+    "Region_LATAM",
+    "Region_NA",
+    "Region_OCEANIA",
+    "Local_Hour_Sin",
+    "Local_Hour_Cos",
+    "Is_Local_Peak_Hour",
+    "UTC_Hour_Sin",
+    "UTC_Hour_Cos",
+    "Day_Of_Week",
+    "Is_Network_Gateway"
+  ],
+  "missing_value_rules": {
+    "Network_Gateway_Signal_Strength": "Signal_Strength_dBm and its lags/delta are intentionally NaN for Network Gateways (10.0% of rows). For HistGradientBoosting, retain NaN natively. For LogisticRegression, impute with training non-gateway median paired with Is_Network_Gateway.",
+    "All_Other_Features": "0 missing values across all 12,500 rows."
+  }
+}

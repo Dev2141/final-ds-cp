@@ -1,0 +1,42 @@
+Category,Metric,Value
+Evaluation Metadata,Model Architecture,Improved HistGradientBoostingClassifier (88 Features)
+Evaluation Metadata,Tuned Hyperparameters,"learning_rate=0.10, max_iter=150, min_samples_leaf=20, l2_regularization=3.0"
+Evaluation Metadata,Evaluation Type,Final Single-Pass Test Evaluation (Zero Post-Hoc Tuning)
+Evaluation Metadata,Evaluation Timestamp,2026-11-12 17:51:43 UTC
+Evaluation Metadata,Test Period (UTC),2026-11-07 02:00:00+00:00 to 2026-11-08 14:00:00+00:00
+Evaluation Metadata,Total Test Observations,3500
+Evaluation Metadata,Actual Degradations (Positives),394
+Evaluation Metadata,Actual Stable (Negatives),3106
+Evaluation Metadata,Overall PR-AUC (Average Precision),0.4519
+Evaluation Metadata,Overall ROC-AUC,0.7504
+Tier 1: Surveillance Mode (tau=0.35),Decision Threshold,0.35
+Tier 1: Surveillance Mode (tau=0.35),Precision (%),48.71%
+Tier 1: Surveillance Mode (tau=0.35),Recall (%),52.79%
+Tier 1: Surveillance Mode (tau=0.35),F1-Score,0.5067
+Tier 1: Surveillance Mode (tau=0.35),Dispatched Watchlist Alerts,427
+Tier 1: Surveillance Mode (tau=0.35),True Positives (TP),208
+Tier 1: Surveillance Mode (tau=0.35),False Positives (FP),219
+Tier 1: Surveillance Mode (tau=0.35),False Negatives (FN),186
+Tier 1: Surveillance Mode (tau=0.35),True Negatives (TN),2887
+Balanced Reference Mode (tau=0.50),Decision Threshold,0.50
+Balanced Reference Mode (tau=0.50),Precision (%),60.13%
+Balanced Reference Mode (tau=0.50),Recall (%),46.70%
+Balanced Reference Mode (tau=0.50),F1-Score,0.5257
+Balanced Reference Mode (tau=0.50),Dispatched Alerts,306
+Balanced Reference Mode (tau=0.50),True Positives (TP),184
+Balanced Reference Mode (tau=0.50),False Positives (FP),122
+Balanced Reference Mode (tau=0.50),False Negatives (FN),210
+Balanced Reference Mode (tau=0.50),True Negatives (TN),2984
+Tier 2: Dispatch Mode (tau=0.55),Decision Threshold,0.55
+Tier 2: Dispatch Mode (tau=0.55),Precision (%),62.94%
+Tier 2: Dispatch Mode (tau=0.55),Recall (%),45.69%
+Tier 2: Dispatch Mode (tau=0.55),F1-Score,0.5294
+Tier 2: Dispatch Mode (tau=0.55),Dispatched Work Orders,286
+Tier 2: Dispatch Mode (tau=0.55),True Positives (TP),180
+Tier 2: Dispatch Mode (tau=0.55),False Positives (FP),106
+Tier 2: Dispatch Mode (tau=0.55),False Negatives (FN),214
+Tier 2: Dispatch Mode (tau=0.55),True Negatives (TN),3000
+Governance Compliance,Single-Pass Execution?,YES
+Governance Compliance,Test Used in Feature Selection?,NO
+Governance Compliance,Test Used in Tuning?,NO
+Governance Compliance,Test Used in Threshold Selection?,NO

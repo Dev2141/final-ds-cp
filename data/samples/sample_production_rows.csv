@@ -1,0 +1,11 @@
+Asset_ID,Asset_Type,Continent,Country,City,Region,Latitude,Longitude,Signal_Strength_dBm,Latency_ms,Packet_Loss_pct,Throughput_Mbps,Connected_Users,Traffic_Load_pct,Call_Drop_Rate_pct,Resource_Utilization_pct,Timestamp
+NEX-00001,Network Gateway,Asia,India,Bengaluru,APAC,12.9359,77.59965,,116.86,2.135,483.09,0,58.45,0.0,58.68,2026-11-02 02:00:00 UTC
+NEX-00002,Macro Cell Tower,Asia,Philippines,Manila,APAC,14.57796,121.04134,-90.97,52.63,0.0,380.67,7067,41.42,0.128,76.77,2026-11-02 02:00:00 UTC
+NEX-00003,Network Gateway,Asia,India,Delhi,APAC,28.65638,77.18767,,82.37,2.323,552.96,0,41.05,0.0,39.95,2026-11-02 02:00:00 UTC
+NEX-00004,Macro Cell Tower,North America,Canada,Vancouver,NA,49.33222,-123.06984,-76.92,77.9,1.276,562.81,11290,71.6,1.6,45.26,2026-11-02 02:00:00 UTC
+NEX-00005,Macro Cell Tower,North America,United States,Los Angeles,NA,34.06958,-118.26898,-99.03,71.59,0.379,271.48,7088,46.55,1.059,36.69,2026-11-02 02:00:00 UTC
+NEX-00006,Base Station,Asia,Japan,Tokyo,APAC,35.65654,139.686,-79.32,57.08,2.455,1.13,1374,1.25,2.501,30.15,2026-11-02 02:00:00 UTC
+NEX-00007,Macro Cell Tower,Asia,India,Bengaluru,APAC,12.96234,77.60896,-73.03,48.1,1.783,650.71,8829,46.67,0.0,56.87,2026-11-02 02:00:00 UTC
+NEX-00008,Small Cell,Asia,Japan,Osaka,APAC,34.64712,135.5422,-94.35,35.42,2.517,231.17,542,23.85,1.215,61.98,2026-11-02 02:00:00 UTC
+NEX-00009,Base Station,North America,United States,Chicago,NA,41.88008,-87.67838,-88.01,63.2,0.0,491.86,5735,69.14,1.223,45.74,2026-11-02 02:00:00 UTC
+NEX-00010,Macro Cell Tower,Europe,Sweden,Stockholm,EMEA,59.3638,18.10845,-77.4,66.17,0.572,420.83,3005,29.68,0.496,35.85,2026-11-02 02:00:00 UTC

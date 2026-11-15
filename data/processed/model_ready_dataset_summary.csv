@@ -1,0 +1,51 @@
+Category,Metric,Value
+File Inventory,X_train.csv Shape,7000 rows x 69 cols
+File Inventory,X_validation.csv Shape,2000 rows x 69 cols
+File Inventory,X_test.csv Shape,3500 rows x 69 cols
+File Inventory,y_train.csv Shape,7000 rows x 1 col
+File Inventory,y_validation.csv Shape,2000 rows x 1 col
+File Inventory,y_test.csv Shape,3500 rows x 1 col
+Feature Specification,Total Approved Model Inputs,69
+Feature Specification,Current Telemetry Features,8
+Feature Specification,Lag-1 Features,8
+Feature Specification,Lag-2 Features,8
+Feature Specification,Delta-1 Features,8
+Feature Specification,Rolling Mean (k=3) Features,7
+Feature Specification,Rolling Std (k=3) Features,7
+Feature Specification,Asset Context Features,3
+Feature Specification,Technology Context Features,2
+Feature Specification,Geographic Context Features,11
+Feature Specification,Local-Time & Dynamics Features,6
+Feature Specification,Gateway Indicator Feature,1
+Split: Training,Observation Count,7000
+Split: Training,Date Range (UTC),2026-11-02 14:00:00 to 2026-11-05 20:00:00
+Split: Training,Observations per Asset,14
+Split: Training,Network Gateway Rows,700
+Split: Training,Target 0 (Negative Rows),6161
+Split: Training,Target 1 (Positive Rows),839
+Split: Training,Positive Rate (%),11.99%
+Split: Training,Signal_Strength_dBm Missing Count,700
+Split: Validation,Observation Count,2000
+Split: Validation,Date Range (UTC),2026-11-06 02:00:00 to 2026-11-06 20:00:00
+Split: Validation,Observations per Asset,4
+Split: Validation,Network Gateway Rows,200
+Split: Validation,Target 0 (Negative Rows),1801
+Split: Validation,Target 1 (Positive Rows),199
+Split: Validation,Positive Rate (%),9.95%
+Split: Validation,Signal_Strength_dBm Missing Count,200
+Split: Test,Supervised Evaluation Row Count,3500
+Split: Test,Total Raw Test Feature Rows,4000
+Split: Test,Excluded Final Boundary Rows,500
+Split: Test,Date Range (UTC),2026-11-07 02:00:00 to 2026-11-08 14:00:00
+Split: Test,Observations per Asset,7
+Split: Test,Network Gateway Rows,350
+Split: Test,Target 0 (Negative Rows),3106
+Split: Test,Target 1 (Positive Rows),394
+Split: Test,Positive Rate (%),11.26%
+Split: Test,Signal_Strength_dBm Missing Count,350
+Supervised Dataset Total,Total Supervised Rows,12500
+Supervised Dataset Total,Total Unique Assets,500
+Supervised Dataset Total,Total Gateway Rows,1250
+Supervised Dataset Total,Total Negative Target Rows,11068
+Supervised Dataset Total,Total Positive Target Rows,1432
+Supervised Dataset Total,Overall Positive Rate (%),11.46%

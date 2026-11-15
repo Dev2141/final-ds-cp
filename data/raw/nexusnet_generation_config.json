@@ -1,0 +1,293 @@
+{
+  "project_name": "NEXUSNET",
+  "project_title": "AI-Powered Telecom Network Intelligence and Decision-Support System",
+  "synthetic_data_disclaimer": "This is a synthetic simulation. It is not real telecom-operator data. Model results do not prove real-world telecom performance, and recommendations do not automatically resolve real incidents.",
+  "dataset_dimensions": {
+    "random_seed": 42,
+    "unique_assets": 500,
+    "observations_per_asset": 28,
+    "total_production_records": 14000,
+    "observation_period_days": 7,
+    "observation_interval_hours": 6,
+    "first_observation_utc": "2026-11-02 02:00:00 UTC",
+    "final_observation_utc": "2026-11-08 20:00:00 UTC"
+  },
+  "timestamp_schedule": [
+    "2026-11-02 02:00:00 UTC", "2026-11-02 08:00:00 UTC", "2026-11-02 14:00:00 UTC", "2026-11-02 20:00:00 UTC",
+    "2026-11-03 02:00:00 UTC", "2026-11-03 08:00:00 UTC", "2026-11-03 14:00:00 UTC", "2026-11-03 20:00:00 UTC",
+    "2026-11-04 02:00:00 UTC", "2026-11-04 08:00:00 UTC", "2026-11-04 14:00:00 UTC", "2026-11-04 20:00:00 UTC",
+    "2026-11-05 02:00:00 UTC", "2026-11-05 08:00:00 UTC", "2026-11-05 14:00:00 UTC", "2026-11-05 20:00:00 UTC",
+    "2026-11-06 02:00:00 UTC", "2026-11-06 08:00:00 UTC", "2026-11-06 14:00:00 UTC", "2026-11-06 20:00:00 UTC",
+    "2026-11-07 02:00:00 UTC", "2026-11-07 08:00:00 UTC", "2026-11-07 14:00:00 UTC", "2026-11-07 20:00:00 UTC",
+    "2026-11-08 02:00:00 UTC", "2026-11-08 08:00:00 UTC", "2026-11-08 14:00:00 UTC", "2026-11-08 20:00:00 UTC"
+  ],
+  "asset_types": {
+    "Macro Cell Tower": {
+      "count": 200,
+      "percentage": 40.0,
+      "criticality_weight": 1.00,
+      "expected_behavior": "Larger coverage, higher connected users (500-12,000), higher traffic variability"
+    },
+    "Base Station": {
+      "count": 150,
+      "percentage": 30.0,
+      "criticality_weight": 0.80,
+      "expected_behavior": "Moderate user load (100-6,000), variable radio and traffic conditions"
+    },
+    "Small Cell": {
+      "count": 100,
+      "percentage": 20.0,
+      "criticality_weight": 0.50,
+      "expected_behavior": "Smaller coverage, lower connected users (20-1,500), localized traffic effects, strictly 5G NR"
+    },
+    "Network Gateway": {
+      "count": 50,
+      "percentage": 10.0,
+      "criticality_weight": 0.90,
+      "expected_behavior": "Backhaul and routing-oriented behavior; not a radio-access site; Signal_Strength_dBm is null, Connected_Users is 0"
+    }
+  },
+  "technology_distribution": {
+    "target": {
+      "4G LTE": {"count": 225, "percentage": 45.0},
+      "5G NR": {"count": 275, "percentage": 55.0}
+    },
+    "by_asset_type": {
+      "Small Cell": {"4G LTE": 0, "5G NR": 100},
+      "Macro Cell Tower": {"4G LTE": 110, "5G NR": 90},
+      "Base Station": {"4G LTE": 90, "5G NR": 60},
+      "Network Gateway": {"4G LTE": 25, "5G NR": 25}
+    }
+  },
+  "geographic_allocation": {
+    "continents": {
+      "Asia": {"target_count": 200, "percentage": 40.0, "region_code": "APAC"},
+      "Europe": {"target_count": 100, "percentage": 20.0, "region_code": "EMEA"},
+      "North America": {"target_count": 75, "percentage": 15.0, "region_code": "NA"},
+      "Africa": {"target_count": 50, "percentage": 10.0, "region_code": "EMEA"},
+      "South America": {"target_count": 50, "percentage": 10.0, "region_code": "LATAM"},
+      "Oceania": {"target_count": 25, "percentage": 5.0, "region_code": "OCEANIA"}
+    },
+    "cities": [
+      {"city": "Mumbai", "country": "India", "continent": "Asia", "region": "APAC", "lat": 19.0760, "lon": 72.8777, "timezone": "Asia/Kolkata", "asset_count": 20},
+      {"city": "Delhi", "country": "India", "continent": "Asia", "region": "APAC", "lat": 28.6139, "lon": 77.2090, "timezone": "Asia/Kolkata", "asset_count": 20},
+      {"city": "Bengaluru", "country": "India", "continent": "Asia", "region": "APAC", "lat": 12.9716, "lon": 77.5946, "timezone": "Asia/Kolkata", "asset_count": 20},
+      {"city": "Tokyo", "country": "Japan", "continent": "Asia", "region": "APAC", "lat": 35.6762, "lon": 139.6503, "timezone": "Asia/Tokyo", "asset_count": 20},
+      {"city": "Osaka", "country": "Japan", "continent": "Asia", "region": "APAC", "lat": 34.6937, "lon": 135.5023, "timezone": "Asia/Tokyo", "asset_count": 15},
+      {"city": "Singapore", "country": "Singapore", "continent": "Asia", "region": "APAC", "lat": 1.3521, "lon": 103.8198, "timezone": "Asia/Singapore", "asset_count": 15},
+      {"city": "Jakarta", "country": "Indonesia", "continent": "Asia", "region": "APAC", "lat": -6.2088, "lon": 106.8456, "timezone": "Asia/Jakarta", "asset_count": 15},
+      {"city": "Seoul", "country": "South Korea", "continent": "Asia", "region": "APAC", "lat": 37.5665, "lon": 126.9780, "timezone": "Asia/Seoul", "asset_count": 15},
+      {"city": "Bangkok", "country": "Thailand", "continent": "Asia", "region": "APAC", "lat": 13.7563, "lon": 100.5018, "timezone": "Asia/Bangkok", "asset_count": 15},
+      {"city": "Dubai", "country": "United Arab Emirates", "continent": "Asia", "region": "EMEA", "lat": 25.2048, "lon": 55.2708, "timezone": "Asia/Dubai", "asset_count": 15},
+      {"city": "Riyadh", "country": "Saudi Arabia", "continent": "Asia", "region": "EMEA", "lat": 24.7136, "lon": 46.6753, "timezone": "Asia/Riyadh", "asset_count": 15},
+      {"city": "Manila", "country": "Philippines", "continent": "Asia", "region": "APAC", "lat": 14.5995, "lon": 120.9842, "timezone": "Asia/Manila", "asset_count": 15},
+
+      {"city": "London", "country": "United Kingdom", "continent": "Europe", "region": "EMEA", "lat": 51.5074, "lon": -0.1278, "timezone": "Europe/London", "asset_count": 10},
+      {"city": "Paris", "country": "France", "continent": "Europe", "region": "EMEA", "lat": 48.8566, "lon": 2.3522, "timezone": "Europe/Paris", "asset_count": 10},
+      {"city": "Berlin", "country": "Germany", "continent": "Europe", "region": "EMEA", "lat": 52.5200, "lon": 13.4050, "timezone": "Europe/Berlin", "asset_count": 10},
+      {"city": "Frankfurt", "country": "Germany", "continent": "Europe", "region": "EMEA", "lat": 50.1109, "lon": 8.6821, "timezone": "Europe/Berlin", "asset_count": 10},
+      {"city": "Madrid", "country": "Spain", "continent": "Europe", "region": "EMEA", "lat": 40.4168, "lon": -3.7038, "timezone": "Europe/Madrid", "asset_count": 10},
+      {"city": "Rome", "country": "Italy", "continent": "Europe", "region": "EMEA", "lat": 41.9028, "lon": 12.4964, "timezone": "Europe/Rome", "asset_count": 10},
+      {"city": "Amsterdam", "country": "Netherlands", "continent": "Europe", "region": "EMEA", "lat": 52.3676, "lon": 4.9041, "timezone": "Europe/Amsterdam", "asset_count": 10},
+      {"city": "Warsaw", "country": "Poland", "continent": "Europe", "region": "EMEA", "lat": 52.2297, "lon": 21.0122, "timezone": "Europe/Warsaw", "asset_count": 10},
+      {"city": "Stockholm", "country": "Sweden", "continent": "Europe", "region": "EMEA", "lat": 59.3293, "lon": 18.0686, "timezone": "Europe/Stockholm", "asset_count": 10},
+      {"city": "Istanbul", "country": "Turkey", "continent": "Europe", "region": "EMEA", "lat": 41.0082, "lon": 28.9784, "timezone": "Europe/Istanbul", "asset_count": 10},
+
+      {"city": "New York", "country": "United States", "continent": "North America", "region": "NA", "lat": 40.7128, "lon": -74.0060, "timezone": "America/New_York", "asset_count": 15},
+      {"city": "Los Angeles", "country": "United States", "continent": "North America", "region": "NA", "lat": 34.0522, "lon": -118.2437, "timezone": "America/Los_Angeles", "asset_count": 15},
+      {"city": "Chicago", "country": "United States", "continent": "North America", "region": "NA", "lat": 41.8781, "lon": -87.6298, "timezone": "America/Chicago", "asset_count": 15},
+      {"city": "Toronto", "country": "Canada", "continent": "North America", "region": "NA", "lat": 43.6532, "lon": -79.3832, "timezone": "America/Toronto", "asset_count": 10},
+      {"city": "Vancouver", "country": "Canada", "continent": "North America", "region": "NA", "lat": 49.2827, "lon": -123.1207, "timezone": "America/Vancouver", "asset_count": 10},
+      {"city": "Mexico City", "country": "Mexico", "continent": "North America", "region": "LATAM", "lat": 19.4326, "lon": -99.1332, "timezone": "America/Mexico_City", "asset_count": 10},
+
+      {"city": "Lagos", "country": "Nigeria", "continent": "Africa", "region": "EMEA", "lat": 6.5244, "lon": 3.3792, "timezone": "Africa/Lagos", "asset_count": 10},
+      {"city": "Nairobi", "country": "Kenya", "continent": "Africa", "region": "EMEA", "lat": -1.2921, "lon": 36.8219, "timezone": "Africa/Nairobi", "asset_count": 10},
+      {"city": "Cairo", "country": "Egypt", "continent": "Africa", "region": "EMEA", "lat": 30.0444, "lon": 31.2357, "timezone": "Africa/Cairo", "asset_count": 10},
+      {"city": "Johannesburg", "country": "South Africa", "continent": "Africa", "region": "EMEA", "lat": -26.2041, "lon": 28.0473, "timezone": "Africa/Johannesburg", "asset_count": 10},
+      {"city": "Accra", "country": "Ghana", "continent": "Africa", "region": "EMEA", "lat": 5.6037, "lon": -0.1870, "timezone": "Africa/Accra", "asset_count": 5},
+      {"city": "Casablanca", "country": "Morocco", "continent": "Africa", "region": "EMEA", "lat": 33.5731, "lon": -7.5898, "timezone": "Africa/Casablanca", "asset_count": 5},
+
+      {"city": "São Paulo", "country": "Brazil", "continent": "South America", "region": "LATAM", "lat": -23.5505, "lon": -46.6333, "timezone": "America/Sao_Paulo", "asset_count": 15},
+      {"city": "Buenos Aires", "country": "Argentina", "continent": "South America", "region": "LATAM", "lat": -34.6037, "lon": -58.3816, "timezone": "America/Argentina/Buenos_Aires", "asset_count": 10},
+      {"city": "Bogotá", "country": "Colombia", "continent": "South America", "region": "LATAM", "lat": 4.7110, "lon": -74.0721, "timezone": "America/Bogota", "asset_count": 10},
+      {"city": "Lima", "country": "Peru", "continent": "South America", "region": "LATAM", "lat": -12.0464, "lon": -77.0428, "timezone": "America/Lima", "asset_count": 10},
+      {"city": "Santiago", "country": "Chile", "continent": "South America", "region": "LATAM", "lat": -33.4489, "lon": -70.6693, "timezone": "America/Santiago", "asset_count": 5},
+
+      {"city": "Sydney", "country": "Australia", "continent": "Oceania", "region": "OCEANIA", "lat": -33.8688, "lon": 151.2093, "timezone": "Australia/Sydney", "asset_count": 8},
+      {"city": "Melbourne", "country": "Australia", "continent": "Oceania", "region": "OCEANIA", "lat": -37.8136, "lon": 144.9631, "timezone": "Australia/Melbourne", "asset_count": 7},
+      {"city": "Brisbane", "country": "Australia", "continent": "Oceania", "region": "OCEANIA", "lat": -27.4698, "lon": 153.0251, "timezone": "Australia/Brisbane", "asset_count": 5},
+      {"city": "Auckland", "country": "New Zealand", "continent": "Oceania", "region": "OCEANIA", "lat": -36.8485, "lon": 174.7633, "timezone": "Pacific/Auckland", "asset_count": 5}
+    ]
+  },
+  "diurnal_demand_anchors": {
+    "02:00": 0.55,
+    "08:00": 0.85,
+    "14:00": 1.00,
+    "20:00": 1.25
+  },
+  "telemetry_baselines": {
+    "Macro Cell Tower": {
+      "Signal_Strength_dBm": {"min": -110.0, "max": -65.0, "nominal": -85.0},
+      "Latency_ms": {"min": 15.0, "max": 90.0, "nominal": 35.0},
+      "Packet_Loss_pct": {"min": 0.1, "max": 3.0, "nominal": 0.5},
+      "Throughput_Mbps": {"min": 50.0, "max": 900.0, "nominal": 450.0},
+      "Connected_Users": {"min": 500, "max": 12000, "nominal": 4500},
+      "Traffic_Load_pct": {"min": 20.0, "max": 90.0, "nominal": 55.0},
+      "Call_Drop_Rate_pct": {"min": 0.1, "max": 2.5, "nominal": 0.4},
+      "Resource_Utilization_pct": {"min": 25.0, "max": 90.0, "nominal": 55.0}
+    },
+    "Base Station": {
+      "Signal_Strength_dBm": {"min": -115.0, "max": -70.0, "nominal": -90.0},
+      "Latency_ms": {"min": 15.0, "max": 110.0, "nominal": 40.0},
+      "Packet_Loss_pct": {"min": 0.1, "max": 4.0, "nominal": 0.8},
+      "Throughput_Mbps": {"min": 20.0, "max": 600.0, "nominal": 250.0},
+      "Connected_Users": {"min": 100, "max": 6000, "nominal": 2200},
+      "Traffic_Load_pct": {"min": 15.0, "max": 85.0, "nominal": 48.0},
+      "Call_Drop_Rate_pct": {"min": 0.2, "max": 3.0, "nominal": 0.6},
+      "Resource_Utilization_pct": {"min": 20.0, "max": 85.0, "nominal": 50.0}
+    },
+    "Small Cell": {
+      "Signal_Strength_dBm": {"min": -105.0, "max": -60.0, "nominal": -78.0},
+      "Latency_ms": {"min": 10.0, "max": 80.0, "nominal": 25.0},
+      "Packet_Loss_pct": {"min": 0.1, "max": 3.0, "nominal": 0.4},
+      "Throughput_Mbps": {"min": 10.0, "max": 300.0, "nominal": 140.0},
+      "Connected_Users": {"min": 20, "max": 1500, "nominal": 450},
+      "Traffic_Load_pct": {"min": 10.0, "max": 80.0, "nominal": 42.0},
+      "Call_Drop_Rate_pct": {"min": 0.05, "max": 2.0, "nominal": 0.3},
+      "Resource_Utilization_pct": {"min": 15.0, "max": 80.0, "nominal": 45.0}
+    },
+    "Network Gateway": {
+      "Signal_Strength_dBm": null,
+      "Latency_ms": {"min": 10.0, "max": 150.0, "nominal": 30.0},
+      "Packet_Loss_pct": {"min": 0.05, "max": 5.0, "nominal": 0.3},
+      "Throughput_Mbps": {"min": 100.0, "max": 2000.0, "nominal": 950.0},
+      "Connected_Users": 0,
+      "Traffic_Load_pct": {"min": 20.0, "max": 95.0, "nominal": 58.0},
+      "Call_Drop_Rate_pct": 0.0,
+      "Resource_Utilization_pct": {"min": 25.0, "max": 95.0, "nominal": 60.0}
+    }
+  },
+  "measurement_noise": {
+    "Signal_Strength_dBm": {"range": [-4.0, 4.0]},
+    "Latency_ms": {"range": [-15.0, 15.0]},
+    "Packet_Loss_pct": {"range": [-1.5, 1.5]},
+    "Throughput_Mbps_pct": {"range": [-0.12, 0.12]},
+    "Connected_Users_pct": {"range": [-0.10, 0.10]},
+    "Traffic_Load_pct": {"range": [-8.0, 8.0]},
+    "Call_Drop_Rate_pct": {"range": [-0.5, 0.5]},
+    "Resource_Utilization_pct": {"range": [-6.0, 6.0]}
+  },
+  "physical_bounds": {
+    "Signal_Strength_dBm": {"min": -120.0, "max": -40.0},
+    "Latency_ms": {"min": 5.0, "max": 800.0},
+    "Packet_Loss_pct": {"min": 0.0, "max": 100.0},
+    "Throughput_Mbps": {"min": 0.0, "max": 2000.0},
+    "Connected_Users": {"min": 0, "max": 50000},
+    "Traffic_Load_pct": {"min": 0.0, "max": 100.0},
+    "Call_Drop_Rate_pct": {"min": 0.0, "max": 100.0},
+    "Resource_Utilization_pct": {"min": 0.0, "max": 100.0}
+  },
+  "incident_generation": {
+    "target_episode_rate_per_asset": 1.2,
+    "expected_episodes": 600,
+    "target_incident_active_percentage_range": [8.0, 12.0],
+    "nominal_incident_active_target": 10.0,
+    "duration_distribution": {
+      "1": 0.20,
+      "2": 0.35,
+      "3": 0.25,
+      "4": 0.12,
+      "5": 0.08
+    },
+    "severity_beta_params": {"alpha": 2.0, "beta": 2.2, "offset": 0.15, "scale": 0.85},
+    "severity_position_multipliers": {
+      "1": [1.00],
+      "2": [0.60, 1.00],
+      "3": [0.60, 1.00, 0.50],
+      "4": [0.50, 0.80, 1.00, 0.60],
+      "5": [0.45, 0.70, 1.00, 0.75, 0.50]
+    },
+    "severity_category_thresholds": {
+      "Minor": {"min": 0.00, "max": 0.40, "score": 0.25},
+      "Major": {"min": 0.40, "max": 0.70, "score": 0.60},
+      "Critical": {"min": 0.70, "max": 1.00, "score": 1.00}
+    },
+    "cause_distribution": {
+      "Congestion": 0.30,
+      "Radio_Frequency_Degradation": 0.22,
+      "Backhaul_Degradation": 0.18,
+      "Hardware_Resource_Stress": 0.15,
+      "Packet_Loss_Degradation": 0.15
+    },
+    "recovery_profile_distribution": {
+      "Gradual_Recovery": 0.45,
+      "Immediate_Recovery": 0.25,
+      "Partial_Recovery": 0.20,
+      "Persistent_Degradation": 0.10
+    },
+    "resolution_outcome_success_map": {
+      "Resolved_After_Investigation": 1,
+      "Auto_Recovered": 1,
+      "Partially_Recovered": 0,
+      "Persistent_Degradation": 0,
+      "Unresolved_Within_Observation_Window": 0
+    }
+  },
+  "novel_anomaly_generation": {
+    "target_count": 400,
+    "target_percentage": 2.86,
+    "type_targets": {
+      "Multivariate_Pattern_Anomaly": 110,
+      "Sudden_Measurement_Shift": 100,
+      "Unusual_Correlation_Break": 95,
+      "Intermittent_Anomaly": 95
+    }
+  },
+  "priority_score_formula": {
+    "weights": {
+      "severity": 0.45,
+      "user_impact_proxy": 0.35,
+      "criticality": 0.20
+    },
+    "severity_scores": {
+      "Critical": 1.00,
+      "Major": 0.60,
+      "Minor": 0.25,
+      "None": 0.00
+    },
+    "asset_criticality_weights": {
+      "Macro Cell Tower": 1.00,
+      "Network Gateway": 0.90,
+      "Base Station": 0.80,
+      "Small Cell": 0.50
+    },
+    "user_normalizer": 12000.0
+  },
+  "operating_scenarios": [
+    "Normal_Operation",
+    "High_Demand",
+    "Low_Demand",
+    "Traffic_Surge",
+    "Incident_Recovery",
+    "Maintenance_Window"
+  ],
+  "chronological_split": {
+    "training_start_utc": "2026-11-02 02:00:00 UTC",
+    "training_end_utc": "2026-11-06 20:00:00 UTC",
+    "training_readings_per_asset": 20,
+    "training_total_records": 10000,
+    "test_start_utc": "2026-11-07 02:00:00 UTC",
+    "test_end_utc": "2026-11-08 20:00:00 UTC",
+    "test_readings_per_asset": 8,
+    "test_total_records": 4000
+  },
+  "documented_design_assumptions": {
+    "gateway_missing_signal": "Network Gateways are core backhaul routing entities without direct radio transceivers. Signal_Strength_dBm is explicitly null and Connected_Users is 0. Preprocessing pipelines must not impute 0 dBm as signal strength.",
+    "diurnal_demand_interpolation": "Local hour is calculated via IANA timezone. A cyclic linear interpolation curve through the 4 anchor points (02:00: 0.55, 08:00: 0.85, 14:00: 1.00, 20:00: 1.25) smoothly scales traffic load, connected users, throughput, latency, and resource utilization.",
+    "peak_hour_definition": "Peak_Hour = 1 when local demand multiplier >= 1.15 (corresponding to local evening peak window), and 0 otherwise.",
+    "severity_category_mapping": "Continuous observation severity in [0, 1] is mapped to Minor (<0.40), Major [0.40, 0.70), and Critical (>=0.70). Observations without an active incident receive severity None (Severity_Score = 0.00). Isolated novel anomalies or early-warning flags receive nominal Severity_Score = 0.25 (Minor) for triage priority calculation.",
+    "time_to_recovery_definition": "Time_To_Recovery_Readings counts the number of scheduled 6h observations from incident onset until recovery. For unresolved or persistent incidents, this value is strictly null.",
+    "non_overlapping_episodes": "For this release, incidents on the same asset are strictly non-overlapping. A subsequent incident may only begin after the prior episode concludes.",
+    "leakage_boundary_rule": "Final scheduled observation (Index 27, 2026-11-08 20:00:00 UTC) has no future reading, so GT_Degradation_Next_6h and GT_Incident_Next_6h are strictly null. These rows must be excluded from supervised future target evaluation."
+  }
+}

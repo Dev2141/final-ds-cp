@@ -1,0 +1,26 @@
+Category,Metric,Value
+Evaluation Metadata,Model Architecture,HistGradientBoostingClassifier
+Evaluation Metadata,Evaluation Type,Final Single-Pass Test Evaluation
+Evaluation Metadata,Decision Threshold,0.50 (Predetermined from Validation)
+Evaluation Metadata,Evaluation Timestamp,2026-11-12 16:43:41 UTC
+Evaluation Metadata,Test Period (UTC),2026-11-07 02:00:00+00:00 to 2026-11-08 14:00:00+00:00
+Evaluation Metadata,Total Test Observations,3500
+Evaluation Metadata,Unique Assets Evaluated,500
+Ground Truth Distribution,Actual Negatives (Stable),3106
+Ground Truth Distribution,Actual Positives (Degradation),394
+Ground Truth Distribution,Test Positive Prevalence (%),11.26%
+Classification Performance,Precision,0.5193
+Classification Performance,Recall,0.4442
+Classification Performance,F1-Score,0.4788
+Classification Performance,PR-AUC (Average Precision),0.4340
+Classification Performance,ROC-AUC,0.7341
+Confusion Matrix,True Positives (TP),175
+Confusion Matrix,False Positives (FP),162
+Confusion Matrix,False Negatives (FN),219
+Confusion Matrix,True Negatives (TN),2944
+Operational Dispatch,Total Dispatched Alerts,337
+Operational Dispatch,Alert Accuracy (Precision),51.93%
+Operational Dispatch,Degradation Coverage (Recall),44.42%
+Governance Confirmation,Test Used in Training?,NO (Model trained strictly on Train split)
+Governance Confirmation,Test Used in Threshold Selection?,NO (Threshold fixed at 0.50 from Validation)
+Governance Confirmation,Single-Pass Execution?,YES (Single pass without re-evaluation or tuning)

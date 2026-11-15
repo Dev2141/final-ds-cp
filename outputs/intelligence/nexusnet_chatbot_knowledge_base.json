@@ -1,0 +1,124 @@
+{
+  "metadata": {
+    "name": "NEXUSNET Guided Explanation Chatbot Knowledge Base",
+    "version": "1.0",
+    "disclaimer": "NEXUSNET provides likely issue categories and investigation guidance based on synthetic simulation; it does not diagnose exact physical root causes or automatically repair network issues."
+  },
+  "kpi_definitions": {
+    "Latency_ms": {
+      "name": "Round-Trip Latency (ms)",
+      "unit": "milliseconds",
+      "normal_range": "20.0 to 60.0 ms",
+      "elevated_threshold": ">= 80.0 ms",
+      "critical_threshold": ">= 120.0 ms",
+      "description": "Measures the time required for a packet of data to travel from subscriber equipment to the core gateway and back. Elevated latency degrades interactive services, voice calls, and streaming."
+    },
+    "Packet_Loss_pct": {
+      "name": "Packet Loss (%)",
+      "unit": "percentage",
+      "normal_range": "0.0% to 1.0%",
+      "elevated_threshold": ">= 2.5%",
+      "critical_threshold": ">= 5.0%",
+      "description": "Measures the percentage of transmitted data packets that fail to reach their destination. High packet loss indicates transmission line noise, queue buffer overflows, or optical link attenuation."
+    },
+    "Throughput_Mbps": {
+      "name": "Data Throughput (Mbps)",
+      "unit": "megabits per second",
+      "normal_range": "300 to 1,200 Mbps (varies by cell type and technology)",
+      "description": "Measures the aggregate volume of successful payload delivered across the asset per second. Sharp throughput drops signal radio interface degradation or backhaul throttling."
+    },
+    "Connected_Users": {
+      "name": "Active Connected Subscribers",
+      "unit": "count",
+      "normal_range": "0 (Gateways) to 12,000 users",
+      "description": "Number of concurrent subscriber devices attached and active on the sector. Used as the user impact multiplier for alert prioritization."
+    },
+    "Traffic_Load_pct": {
+      "name": "Traffic Load (%)",
+      "unit": "percentage",
+      "normal_range": "20% to 75%",
+      "elevated_threshold": ">= 80.0%",
+      "description": "Measures bandwidth demand relative to the asset's allocated RF spectrum. Above 80%, buffer queuing begins."
+    },
+    "Call_Drop_Rate_pct": {
+      "name": "Call Drop Rate (%)",
+      "unit": "percentage",
+      "normal_range": "0.0% to 1.5%",
+      "elevated_threshold": ">= 2.5%",
+      "description": "Measures voice and session drops. Sharp increases point to radio coverage holes, antenna misalignment, or handover failures."
+    },
+    "Resource_Utilization_pct": {
+      "name": "Resource Utilization (%)",
+      "unit": "percentage",
+      "normal_range": "25% to 70%",
+      "elevated_threshold": ">= 80.0%",
+      "description": "Measures compute, memory, and baseband hardware capacity. Sustained high utilization without high user traffic suggests internal resource stress."
+    },
+    "Signal_Strength_dBm": {
+      "name": "Received Signal Strength (dBm)",
+      "unit": "decibel-milliwatts",
+      "normal_range": "-70 to -95 dBm",
+      "poor_threshold": "<= -105 dBm",
+      "description": "Measures received RF power at the antenna. Naturally null on Network Gateways because gateways route optical transport packets without cellular antennas."
+    }
+  },
+  "risk_levels": {
+    "Critical": "Predicted degradation probability >= 70% with acute telemetry breaches. Immediate operator intervention required within 1 hour.",
+    "High": "Predicted degradation probability >= 55% or high priority score. Confirmed high-probability degradation; action scheduled within 2 to 4 hours.",
+    "Medium": "Predicted degradation probability between 35% and 55%. Watchlist asset displaying early incipient degradation; non-intrusive surveillance and pre-incident diagnostic tracking required.",
+    "Low": "Predicted degradation probability < 35%. Normal operational health; routine automated monitoring."
+  },
+  "operating_modes": {
+    "Surveillance_Mode": {
+      "threshold": 0.35,
+      "purpose": "Broad proactive monitoring and surveillance watchlist. Higher sensitivity to catch incipient degradations early.",
+      "tradeoff": "Higher recall (52.8%) with moderate precision (48.7%). Generates ~427 watchlist alerts."
+    },
+    "Balanced_Mode": {
+      "threshold": 0.5,
+      "purpose": "Daily operator triage balance between alert volume and precision.",
+      "tradeoff": "Balanced performance (60.1% precision, 46.7% recall, F1=0.5257). Generates ~306 alerts."
+    },
+    "Dispatch_Mode": {
+      "threshold": 0.55,
+      "purpose": "High-confidence investigation and automated field work order dispatch.",
+      "tradeoff": "Maximum alert reliability (62.9% precision, only 106 false alarms). Generates ~286 work orders."
+    }
+  },
+  "likely_issue_categories": {
+    "Congestion_Like_Pattern": {
+      "symptoms": "High traffic load and/or resource utilization with rising latency, rising packet loss, or falling throughput.",
+      "recommended_area": "Capacity_Investigation"
+    },
+    "Radio_Coverage_Issue": {
+      "symptoms": "Low or worsening signal strength with elevated call drop rates while backhaul metrics remain normal.",
+      "recommended_area": "Radio_Coverage_Investigation"
+    },
+    "Backhaul_Degradation_Pattern": {
+      "symptoms": "Elevated latency and/or packet loss while radio signal strength remains stable.",
+      "recommended_area": "Backhaul_Investigation"
+    },
+    "Hardware_Resource_Stress_Pattern": {
+      "symptoms": "High resource utilization with rising latency or loss while traffic load is not elevated.",
+      "recommended_area": "Hardware_Resource_Investigation"
+    },
+    "Packet_Loss_Degradation_Pattern": {
+      "symptoms": "Elevated packet loss with reduced throughput.",
+      "recommended_area": "Backhaul_Investigation"
+    },
+    "Unusual_Telemetry_Pattern": {
+      "symptoms": "Atypical multi-metric statistical drift above alert thresholds without matching a single classical fault profile.",
+      "recommended_area": "Data_Quality_Review or Monitor_For_Change"
+    },
+    "No_Immediate_Issue_Detected": {
+      "symptoms": "Low predicted risk and no significant adverse KPI patterns.",
+      "recommended_area": "No_Action_Required"
+    }
+  },
+  "response_templates": {
+    "what_does_kpi_mean": "In telecom telemetry, {kpi_name} measures {description}. A normal value is {normal_range}. When it exceeds {elevated_threshold}, it indicates potential network strain.",
+    "why_is_asset_high_risk": "Asset {asset_id} was flagged because the model predicts a {probability}% probability of degradation within the next 6 hours. Current evidence shows: {evidence_summary}. The pattern is consistent with a {likely_category}.",
+    "what_should_operator_do": "For asset {asset_id}, the recommended investigation area is {recommended_category}. The specific operational guidance is: '{recommended_action}'. Please follow the 5-point investigation checklist: {checklist}.",
+    "mode_difference": "Surveillance Mode (threshold 0.35) is designed for broad proactive monitoring with high recall (catching over 52% of upcoming issues). Dispatch Mode (threshold 0.55) prioritizes high precision (62.9% alert accuracy) to minimize false alarms before sending field technicians."
+  }
+}

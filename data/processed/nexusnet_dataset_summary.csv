@@ -1,0 +1,60 @@
+Category,Metric,Value
+Dimensions,Total Production Records,14000
+Dimensions,Unique Assets,500
+Dimensions,Observations Per Asset,28
+Incidents,Incident Episodes Scheduled,620
+Incidents,Episodes Per Asset,1.24
+Incidents,Incident Active Rows,1529
+Incidents,Incident Active Percentage,10.92%
+Anomalies,Novel Anomaly Rows,400
+Anomalies,Novel Anomaly Percentage,2.86%
+Geography,Countries Covered,34
+Geography,Cities Covered,43
+Priority,Priority Score Mean,0.2763
+Priority,Priority Score Max,1.0
+Asset Types,Base Station,150
+Asset Types,Macro Cell Tower,200
+Asset Types,Network Gateway,50
+Asset Types,Small Cell,100
+Technology,5G NR,275
+Technology,4G LTE,225
+Continents,Africa,50
+Continents,Asia,200
+Continents,Europe,100
+Continents,North America,75
+Continents,Oceania,25
+Continents,South America,50
+Incident Causes,Congestion,454
+Incident Causes,Backhaul_Degradation,336
+Incident Causes,Radio_Frequency_Degradation,269
+Incident Causes,Hardware_Resource_Stress,249
+Incident Causes,Packet_Loss_Degradation,221
+Incident Severities,Minor,810
+Incident Severities,Major,562
+Incident Severities,Critical,157
+Incident Durations,1_readings,136
+Incident Durations,2_readings,230
+Incident Durations,3_readings,140
+Incident Durations,4_readings,57
+Incident Durations,5_readings,57
+Resolution Outcomes,Resolved_After_Investigation,620
+Resolution Outcomes,Auto_Recovered,378
+Resolution Outcomes,Partially_Recovered,272
+Resolution Outcomes,Persistent_Degradation,136
+Resolution Outcomes,Unresolved_Within_Observation_Window,123
+GT_Degradation_Next_6h,Positive (1),1508
+GT_Degradation_Next_6h,Negative (0),11992
+GT_Degradation_Next_6h,Null (Boundary),500
+GT_Incident_Next_6h,Positive (1),578
+GT_Incident_Next_6h,Negative (0),12922
+GT_Incident_Next_6h,Null (Boundary),500
+Peak_Hour,Peak_Hour (1),1120
+Peak_Hour,Off_Peak (0),12880
+Novel Anomaly Types,Multivariate_Pattern_Anomaly,110
+Novel Anomaly Types,Sudden_Measurement_Shift,100
+Novel Anomaly Types,Unusual_Correlation_Break,95
+Novel Anomaly Types,Intermittent_Anomaly,95
+Incident/Anomaly Overlap,Both_Incident_And_Anomaly,2
+Incident/Anomaly Overlap,Incident_Only,1527
+Incident/Anomaly Overlap,Novel_Anomaly_Only,398
+Incident/Anomaly Overlap,Neither,12073

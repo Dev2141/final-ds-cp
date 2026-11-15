@@ -1,0 +1,117 @@
+{
+  "audit_timestamp": "2026-11-12 14:11:49 UTC",
+  "status": "PASS",
+  "dataset_rows_supervised": 12500,
+  "feature_count": 69,
+  "target_column": "GT_Degradation_Next_6h",
+  "checks": [
+    {
+      "id": "LC-01",
+      "name": "No GT_ column in X",
+      "result": "PASS",
+      "details": "Neither GT_Degradation_Next_6h, GT_Incident_Next_6h, nor GT_Novel_Anomaly appear in X."
+    },
+    {
+      "id": "LC-02",
+      "name": "No Incident_Active in X",
+      "result": "PASS",
+      "details": "Incident_Active is strictly excluded from X."
+    },
+    {
+      "id": "LC-03",
+      "name": "No Incident_ID in X",
+      "result": "PASS",
+      "details": "Incident_ID is strictly excluded from X."
+    },
+    {
+      "id": "LC-04",
+      "name": "No Incident_Cause in X",
+      "result": "PASS",
+      "details": "Incident_Cause is strictly excluded from X."
+    },
+    {
+      "id": "LC-05",
+      "name": "No Incident_Severity in X",
+      "result": "PASS",
+      "details": "Incident_Severity is strictly excluded from X."
+    },
+    {
+      "id": "LC-06",
+      "name": "No Priority_Score in X",
+      "result": "PASS",
+      "details": "Priority_Score is strictly excluded from X."
+    },
+    {
+      "id": "LC-07",
+      "name": "No recommendation fields in X",
+      "result": "PASS",
+      "details": "Recommended_Action, Category, and Urgency are strictly excluded from X."
+    },
+    {
+      "id": "LC-08",
+      "name": "No resolution fields in X",
+      "result": "PASS",
+      "details": "Resolution_Outcome, Success, and Time_To_Recovery are strictly excluded from X."
+    },
+    {
+      "id": "LC-09",
+      "name": "No scenario fields in X",
+      "result": "PASS",
+      "details": "Operating_Scenario and Scenario_Description are strictly excluded from X."
+    },
+    {
+      "id": "LC-10",
+      "name": "No local timezone string in X",
+      "result": "PASS",
+      "details": "Local_Timezone string is excluded from X."
+    },
+    {
+      "id": "LC-11",
+      "name": "No future-derived feature in X",
+      "result": "PASS",
+      "details": "All dynamic features are strictly backward-looking (lags, deltas, rolling past readings)."
+    },
+    {
+      "id": "LC-12",
+      "name": "No raw Timestamp in X",
+      "result": "PASS",
+      "details": "Raw Timestamp string is excluded from X; cyclical hour and day of week are used."
+    },
+    {
+      "id": "LC-13",
+      "name": "No Asset_ID in X",
+      "result": "PASS",
+      "details": "Asset_ID is excluded from X to prevent identity memorization."
+    },
+    {
+      "id": "LC-14",
+      "name": "No centered rolling window",
+      "result": "PASS",
+      "details": "Rolling features strictly use past windows [t-2, t-1, t]."
+    },
+    {
+      "id": "LC-15",
+      "name": "No future-based lag feature",
+      "result": "PASS",
+      "details": "All lags are strictly backward (t-1, t-2)."
+    },
+    {
+      "id": "LC-16",
+      "name": "Zero leakage in chronological split",
+      "result": "PASS",
+      "details": "Train (Nov 2-5), Validation (Nov 6), and Test (Nov 7-8) are strictly non-overlapping in time."
+    },
+    {
+      "id": "LC-17",
+      "name": "No test boundary null evaluation",
+      "result": "PASS",
+      "details": "The 500 final observation rows with null future targets are excluded from test evaluation."
+    },
+    {
+      "id": "LC-18",
+      "name": "Incomplete history systematic removal",
+      "result": "PASS",
+      "details": "The first 2 observations per asset (1,000 rows) were systematically removed from train due to incomplete 3-reading history."
+    }
+  ]
+}
