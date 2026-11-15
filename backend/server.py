@@ -19,6 +19,7 @@ import os
 import math
 import uuid
 import io
+import urllib.parse
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Any
 
@@ -78,8 +79,25 @@ df_work_queue = pd.read_csv(WORK_QUEUE_CSV) if os.path.exists(WORK_QUEUE_CSV) el
 df_assets_all = pd.read_csv(ASSETS_CSV) if os.path.exists(ASSETS_CSV) else pd.DataFrame()
 df_history = pd.read_csv(HISTORY_CSV) if os.path.exists(HISTORY_CSV) else pd.DataFrame()
 
+def sanitize_db_url(url: Optional[str]) -> Optional[str]:
+    if not url:
+        return url
+    prefix = 'postgresql://' if url.startswith('postgresql://') else ('postgres://' if url.startswith('postgres://') else '')
+    if not prefix:
+        return url
+    rest = url[len(prefix):]
+    if '@' in rest:
+        creds, host_part = rest.rsplit('@', 1)
+        if ':' in creds:
+            user, pwd = creds.split(':', 1)
+            if pwd.startswith('[') and pwd.endswith(']'):
+                pwd = pwd[1:-1]
+            pwd = urllib.parse.quote_plus(pwd)
+            return f'{prefix}{user}:{pwd}@{host_part}'
+    return url
+
 # Cloud PostgreSQL integration (Supabase / Render)
-DATABASE_URL = os.getenv("DATABASE_URL")
+DATABASE_URL = sanitize_db_url(os.getenv("DATABASE_URL"))
 if DATABASE_URL:
     try:
         import psycopg2

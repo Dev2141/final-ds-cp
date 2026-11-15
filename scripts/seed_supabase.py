@@ -12,9 +12,27 @@ Or with environment variable:
 import os
 import sys
 import argparse
+import urllib.parse
 import pandas as pd
 import psycopg2
 from psycopg2.extras import execute_batch
+
+def sanitize_db_url(url: str) -> str:
+    if not url:
+        return url
+    prefix = 'postgresql://' if url.startswith('postgresql://') else ('postgres://' if url.startswith('postgres://') else '')
+    if not prefix:
+        return url
+    rest = url[len(prefix):]
+    if '@' in rest:
+        creds, host_part = rest.rsplit('@', 1)
+        if ':' in creds:
+            user, pwd = creds.split(':', 1)
+            if pwd.startswith('[') and pwd.endswith(']'):
+                pwd = pwd[1:-1]
+            pwd = urllib.parse.quote_plus(pwd)
+            return f'{prefix}{user}:{pwd}@{host_part}'
+    return url
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCHEMA_FILE = os.path.join(BASE_DIR, "database", "schema.sql")
@@ -31,6 +49,7 @@ def run_seed(db_url: str):
         print("[ERROR] No DATABASE_URL provided. Pass --db-url or set DATABASE_URL environment variable.")
         sys.exit(1)
 
+    db_url = sanitize_db_url(db_url)
     print(f"[1/4] Connecting to PostgreSQL database...")
     try:
         conn = psycopg2.connect(db_url)
