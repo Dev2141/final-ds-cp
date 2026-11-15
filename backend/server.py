@@ -116,6 +116,70 @@ if DATABASE_URL:
         if not df_db_assets.empty:
             df_assets_all = df_db_assets.rename(columns=lambda c: _col_map.get(c.lower(), c))
             print(f"[STARTUP] Loaded {len(df_assets_all)} assets from PostgreSQL.")
+        elif not df_assets_all.empty:
+            print(f"[STARTUP] Cloud database is empty. Auto-seeding {len(df_assets_all)} assets to PostgreSQL...")
+            from psycopg2.extras import execute_batch
+            _cur = _conn.cursor()
+            _asset_sql = """
+            INSERT INTO assets (
+                asset_id, asset_type, continent, country, city, region,
+                latitude, longitude, signal_strength_dbm, latency_ms,
+                packet_loss_pct, throughput_mbps, connected_users,
+                traffic_load_pct, call_drop_rate_pct, resource_utilization_pct, timestamp
+            ) VALUES (
+                %(Asset_ID)s, %(Asset_Type)s, %(Continent)s, %(Country)s, %(City)s, %(Region)s,
+                %(Latitude)s, %(Longitude)s, %(Signal_Strength_dBm)s, %(Latency_ms)s,
+                %(Packet_Loss_pct)s, %(Throughput_Mbps)s, %(Connected_Users)s,
+                %(Traffic_Load_pct)s, %(Call_Drop_Rate_pct)s, %(Resource_Utilization_pct)s, %(Timestamp)s
+            ) ON CONFLICT (asset_id) DO NOTHING;
+            """
+            _recs = df_assets_all.where(pd.notnull(df_assets_all), None).to_dict(orient="records")
+            execute_batch(_cur, _asset_sql, _recs, page_size=1000)
+            _conn.commit()
+            print(f"[STARTUP] Successfully auto-seeded {len(_recs)} assets to PostgreSQL.")
+
+            if not df_intel.empty:
+                print(f"[STARTUP] Auto-seeding {len(df_intel)} intelligence records to PostgreSQL...")
+                _intel_sql = """
+                INSERT INTO operator_intelligence (
+                    asset_id, timestamp, predicted_probability, risk_level, confidence_level,
+                    surveillance_mode_flag, balanced_mode_flag, dispatch_mode_flag,
+                    likely_issue_category, recommended_action_category, recommended_action,
+                    recommended_urgency, operational_severity_score, priority_score,
+                    demonstration_status, explanation_text, investigation_checklist
+                ) VALUES (
+                    %(Asset_ID)s, %(Timestamp)s, %(Predicted_Probability)s, %(Risk_Level)s, %(Confidence_Level)s,
+                    %(Surveillance_Mode_Flag)s, %(Balanced_Mode_Flag)s, %(Dispatch_Mode_Flag)s,
+                    %(Likely_Issue_Category)s, %(Recommended_Action_Category)s, %(Recommended_Action)s,
+                    %(Recommended_Urgency)s, %(Operational_Severity_Score)s, %(Priority_Score)s,
+                    %(Demonstration_Status)s, %(Explanation_Text)s, %(Investigation_Checklist)s
+                );
+                """
+                _irecs = df_intel.where(pd.notnull(df_intel), None).to_dict(orient="records")
+                execute_batch(_cur, _intel_sql, _irecs, page_size=1000)
+                _conn.commit()
+                print(f"[STARTUP] Successfully auto-seeded {len(_irecs)} intelligence records to PostgreSQL.")
+
+            if not df_history.empty:
+                print(f"[STARTUP] Auto-seeding {len(df_history)} history rows to PostgreSQL...")
+                _hist_sql = """
+                INSERT INTO sample_asset_histories (
+                    asset_id, timestamp, latency_ms, packet_loss_pct, throughput_mbps,
+                    connected_users, resource_utilization_pct, operating_scenario,
+                    scenario_description, incident_id, incident_cause, incident_severity,
+                    incident_active, gt_incident_next_6h, gt_degradation_next_6h, priority_score
+                ) VALUES (
+                    %(Asset_ID)s, %(Timestamp)s, %(Latency_ms)s, %(Packet_Loss_pct)s, %(Throughput_Mbps)s,
+                    %(Connected_Users)s, %(Resource_Utilization_pct)s, %(Operating_Scenario)s,
+                    %(Scenario_Description)s, %(Incident_ID)s, %(Incident_Cause)s, %(Incident_Severity)s,
+                    %(Incident_Active)s, %(GT_Incident_Next_6h)s, %(GT_Degradation_Next_6h)s, %(Priority_Score)s
+                );
+                """
+                _hrecs = df_history.where(pd.notnull(df_history), None).to_dict(orient="records")
+                execute_batch(_cur, _hist_sql, _hrecs, page_size=1000)
+                _conn.commit()
+                print(f"[STARTUP] Successfully auto-seeded history rows to PostgreSQL.")
+            _cur.close()
 
         df_db_intel = pd.read_sql("SELECT * FROM operator_intelligence ORDER BY predicted_probability DESC;", _conn)
         if not df_db_intel.empty:
