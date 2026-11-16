@@ -15,7 +15,7 @@ import {
   Info,
   SlidersHorizontal,
 } from 'lucide-react';
-import { uploadBatchDataset, getBatchTemplateDownloadUrl, getAhmedabadBatchDownloadUrl } from '../../api/client';
+import { uploadBatchDataset, getBatchTemplateDownloadUrl } from '../../api/client';
 import { BatchUploadResponse, ProcessedBatchAsset } from '../../types/intelligence';
 import { RiskBadge } from '../common/RiskBadge';
 import { UrgencyBadge } from '../common/UrgencyBadge';
@@ -92,11 +92,10 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
     }
   };
 
-  // Submit and process batch
+  // Submit and process batch (universal for any uploaded dataset)
   const handleProcessBatch = async (
     fileToUpload?: File,
-    isSample = false,
-    sampleType: 'global' | 'ahmedabad' = 'global'
+    isSample = false
   ) => {
     const file = fileToUpload || selectedFile;
     if (!file && !isSample) {
@@ -117,7 +116,7 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
         }
       }
 
-      const res = await uploadBatchDataset(file || undefined, textContent, isSample, sampleType);
+      const res = await uploadBatchDataset(file || undefined, textContent, isSample);
       setBatchResult(res);
       setSelectedFile(null);
       setFileRowCount(null);
@@ -134,14 +133,9 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
     }
   };
 
-  // 1-Click demo test batch - Ahmedabad (20 nodes)
-  const handleLoadAhmedabadBatch = () => {
-    handleProcessBatch(undefined, true, 'ahmedabad');
-  };
-
   // 1-Click demo test batch - Global sample (12 nodes)
   const handleLoadSampleBatch = () => {
-    handleProcessBatch(undefined, true, 'global');
+    handleProcessBatch(undefined, true);
   };
 
   // Filter processed assets for table view
@@ -251,48 +245,27 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
         </div>
 
         {/* Action utility buttons */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={handleLoadAhmedabadBatch}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-300/80 text-emerald-800 text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-60"
-            title="1-Click evaluate 20 Ahmedabad telecom nodes (Motera, SG Highway, Kalupur, etc.)"
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <a
+            href={getBatchTemplateDownloadUrl()}
+            download="nexusnet_batch_telemetry_template.csv"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition-all cursor-pointer"
+            title="Download CSV column template with sample structure"
           >
-            <Play className="w-3.5 h-3.5 fill-emerald-700 text-emerald-700" />
-            <span>Load Ahmedabad Batch (20 Nodes)</span>
-          </button>
+            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <span>Download CSV Template</span>
+          </a>
 
           <button
             type="button"
             onClick={handleLoadSampleBatch}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-purple-50 hover:bg-purple-100 border border-purple-200/80 text-purple-700 text-xs font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-purple-50 hover:bg-purple-100 border border-purple-200/80 text-purple-700 text-xs font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-60"
             title="Evaluate 12 pre-configured sample nodes across global regions"
           >
             <Play className="w-3.5 h-3.5 fill-purple-700 text-purple-700" />
-            <span>Load Global Sample (12 Nodes)</span>
+            <span>Load Sample Batch (12 Nodes)</span>
           </button>
-
-          <a
-            href={getAhmedabadBatchDownloadUrl()}
-            download="nexusnet_ahmedabad_batch_dataset.csv"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition-all cursor-pointer"
-            title="Download Ahmedabad 20-node CSV file"
-          >
-            <Download className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Download Ahmedabad CSV</span>
-          </a>
-
-          <a
-            href={getBatchTemplateDownloadUrl()}
-            download="nexusnet_batch_telemetry_template.csv"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition-all cursor-pointer"
-            title="Download CSV column template with sample data"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>Download Global Template</span>
-          </a>
         </div>
       </div>
 

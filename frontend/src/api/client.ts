@@ -218,8 +218,7 @@ export async function analyzeTelemetry(
 export async function uploadBatchDataset(
   file?: File,
   csvText?: string,
-  isSample = false,
-  sampleType: 'global' | 'ahmedabad' = 'global'
+  isSample = false
 ): Promise<BatchUploadResponse> {
   const formData = new FormData();
   if (file) {
@@ -230,7 +229,6 @@ export async function uploadBatchDataset(
   }
   if (isSample) {
     formData.append('is_sample', 'true');
-    formData.append('sample_type', sampleType);
   }
 
   return request<BatchUploadResponse>('/api/batch-upload', {
@@ -244,11 +242,4 @@ export async function uploadBatchDataset(
  */
 export function getBatchTemplateDownloadUrl(): string {
   return `${API_BASE_URL}/api/batch-template`;
-}
-
-/**
- * GET /api/batch-ahmedabad URL
- */
-export function getAhmedabadBatchDownloadUrl(): string {
-  return `${API_BASE_URL}/api/batch-ahmedabad`;
 }

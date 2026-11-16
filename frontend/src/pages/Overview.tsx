@@ -103,7 +103,7 @@ export const Overview: React.FC = () => {
         <OperatingModeSummary alertCounts={data.operating_mode_counts} />
 
         {/* Batch Dataset Evaluation & Triage Results */}
-        <BatchUploadSection onUploadSuccess={loadOverviewData} />
+        <BatchUploadSection />
       </div>
     </div>
   );

@@ -1317,29 +1317,6 @@ RTR-TOR-014,Small Cell,5G NR,Toronto,Canada,North America,43.6532,-79.3832,2900,
 TWR-MUM-099,Macro Cell Tower,5G NR,Mumbai,India,Asia,19.0760,72.8777,14500,105.0,3.8,210.0,91.0,88.0,3.4,-96.0
 """
 
-AHMEDABAD_BATCH_CSV = """Asset_ID,Asset_Type,Technology,City,Country,Continent,Region,Latitude,Longitude,Connected_Users,Latency_ms,Packet_Loss_pct,Throughput_Mbps,Traffic_Load_pct,Resource_Utilization_pct,Call_Drop_Rate_pct,Signal_Strength_dBm
-TWR-AMD-001,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.0915,72.5975,14500,132.4,5.2,105.0,95.0,94.0,4.6,-104.0
-GTW-AMD-002,Network Gateway,5G NR,Ahmedabad,India,Asia,APAC,23.0373,72.5120,21000,118.0,4.1,320.0,68.0,74.0,1.2,-72.0
-BST-AMD-003,Base Station,5G NR,Ahmedabad,India,Asia,APAC,23.0234,72.5998,8800,88.5,2.9,260.0,88.0,85.0,2.4,-86.0
-TWR-AMD-004,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.0365,72.5611,9200,82.0,2.6,290.0,84.0,81.0,2.1,-89.0
-BST-AMD-005,Base Station,5G NR,Ahmedabad,India,Asia,APAC,23.0125,72.5085,6100,54.0,1.4,410.0,62.0,87.0,0.8,-79.0
-RTR-AMD-006,Small Cell,5G NR,Ahmedabad,India,Asia,APAC,23.0410,72.5760,3400,48.0,2.2,380.0,55.0,58.0,0.6,-74.0
-TWR-AMD-007,Macro Cell Tower,4G LTE,Ahmedabad,India,Asia,APAC,23.0210,72.4690,7800,62.0,1.8,180.0,74.0,70.0,1.4,-92.0
-BST-AMD-008,Base Station,4G LTE,Ahmedabad,India,Asia,APAC,22.9965,72.6025,4500,32.0,0.5,220.0,48.0,51.0,0.3,-76.0
-GTW-AMD-009,Network Gateway,5G NR,Ahmedabad,India,Asia,APAC,23.0734,72.6266,26000,19.5,0.2,1400.0,44.0,46.0,0.1,-64.0
-TWR-AMD-010,Macro Cell Tower,4G LTE,Ahmedabad,India,Asia,APAC,22.9610,72.6320,5200,38.0,0.6,210.0,52.0,55.0,0.4,-80.0
-BST-AMD-011,Base Station,5G NR,Ahmedabad,India,Asia,APAC,23.0350,72.5290,4900,28.0,0.4,520.0,46.0,49.0,0.2,-73.0
-TWR-AMD-012,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.0790,72.4980,5800,25.0,0.3,580.0,42.0,45.0,0.2,-71.0
-RTR-AMD-013,Small Cell,5G NR,Ahmedabad,India,Asia,APAC,23.0245,72.5590,4200,76.0,2.4,310.0,86.0,82.0,1.9,-88.0
-BST-AMD-014,Base Station,4G LTE,Ahmedabad,India,Asia,APAC,23.1110,72.5850,3800,34.0,0.5,240.0,45.0,48.0,0.3,-77.0
-TWR-AMD-015,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.0130,72.5625,6500,68.0,1.9,360.0,66.0,69.0,1.1,-82.0
-GTW-AMD-016,Network Gateway,5G NR,Ahmedabad,India,Asia,APAC,23.0680,72.6590,19500,22.0,0.3,1150.0,48.0,50.0,0.1,-68.0
-BST-AMD-017,Base Station,5G NR,Ahmedabad,India,Asia,APAC,22.9810,72.6010,4100,29.0,0.4,490.0,43.0,46.0,0.2,-75.0
-TWR-AMD-018,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.0510,72.5140,5600,26.0,0.3,560.0,44.0,47.0,0.2,-72.0
-RTR-AMD-019,Small Cell,5G NR,Ahmedabad,India,Asia,APAC,23.0440,72.5020,2800,23.0,0.2,680.0,38.0,40.0,0.1,-69.0
-TWR-AMD-020,Macro Cell Tower,4G LTE,Ahmedabad,India,Asia,APAC,22.9840,72.5010,3600,35.0,0.5,230.0,42.0,44.0,0.3,-78.0
-"""
-
 def evaluate_single_telemetry(row: dict) -> dict:
     aid = str(row.get("Asset_ID") or row.get("asset_id") or f"BATCH-{uuid.uuid4().hex[:6].upper()}")
     atype = str(row.get("Asset_Type") or row.get("asset_type") or "Macro Cell Tower")
@@ -1510,14 +1487,12 @@ async def batch_upload_endpoint(
     request: Request,
     file: Optional[UploadFile] = File(None),
     csv_text: Optional[str] = Form(None),
-    is_sample: Optional[str] = Form(None),
-    sample_type: Optional[str] = Form(None)
+    is_sample: Optional[str] = Form(None)
 ):
-    global df_intel, df_assets_all, ASSET_GEO_LOOKUP
     df_raw = None
     upload_attempted = False
 
-    # Check query params as well safely
+    # Check query params safely
     q_params = {}
     try:
         q_params = dict(request.query_params)
@@ -1529,9 +1504,8 @@ async def batch_upload_endpoint(
         q_params.get("sample") == "true" or
         q_params.get("is_sample") == "true"
     )
-    chosen_sample = sample_type or q_params.get("sample_type", "global")
 
-    # Safety net: Inspect raw form data only if multipart/form-urlencoded header is present
+    # Safety net: Inspect raw form data if multipart or form-encoded
     content_type = request.headers.get("content-type", "")
     if "multipart/form-data" in content_type or "application/x-www-form-urlencoded" in content_type:
         try:
@@ -1545,8 +1519,6 @@ async def batch_upload_endpoint(
             if "is_sample" in form_data:
                 if str(form_data["is_sample"]).lower() in ["true", "1"]:
                     is_sample_requested = True
-            if "sample_type" in form_data and form_data["sample_type"]:
-                chosen_sample = str(form_data["sample_type"])
         except Exception:
             pass
 
@@ -1581,8 +1553,6 @@ async def batch_upload_endpoint(
                 if isinstance(body, dict):
                     if body.get("is_sample") is True:
                         is_sample_requested = True
-                    if body.get("sample_type"):
-                        chosen_sample = str(body["sample_type"])
                     if body.get("csv_text"):
                         upload_attempted = True
                         df_raw = pd.read_csv(io.StringIO(body["csv_text"]))
@@ -1596,17 +1566,17 @@ async def batch_upload_endpoint(
                 if upload_attempted:
                     raise HTTPException(status_code=400, detail=f"Failed to parse JSON body: {str(e)}")
 
-    # 4. Fallback handling: NEVER silently override an uploaded file with sample data!
+    # 4. Fallback handling:
+    # If the user specifically clicked "Load Sample Batch", evaluate SAMPLE_BATCH_CSV.
+    # If the user attempted an upload but it failed, show an error.
+    # NEVER silently overwrite user uploads with sample data!
     if df_raw is None or df_raw.empty:
         if is_sample_requested:
-            sample_content = AHMEDABAD_BATCH_CSV if chosen_sample == "ahmedabad" else SAMPLE_BATCH_CSV
-            df_raw = pd.read_csv(io.StringIO(sample_content))
+            df_raw = pd.read_csv(io.StringIO(SAMPLE_BATCH_CSV.strip()))
         elif upload_attempted:
             raise HTTPException(status_code=400, detail="The uploaded CSV dataset is empty or unreadable. Please check file formatting.")
         else:
-            # Default to Global sample only if completely empty demo request
-            sample_content = AHMEDABAD_BATCH_CSV if chosen_sample == "ahmedabad" else SAMPLE_BATCH_CSV
-            df_raw = pd.read_csv(io.StringIO(sample_content))
+            raise HTTPException(status_code=400, detail="No CSV dataset provided. Please choose a CSV file to evaluate.")
 
     if df_raw is None or df_raw.empty:
         raise HTTPException(status_code=400, detail="Batch dataset is empty or unreadable.")
@@ -1620,198 +1590,8 @@ async def batch_upload_endpoint(
     # Sort processed assets by priority score descending
     processed.sort(key=lambda x: x["priority_score"], reverse=True)
 
-    # -------------------------------------------------------------------------
-    # Persist batch records into the main database and live in-memory stores
-    # -------------------------------------------------------------------------
-    global df_intel, df_assets_all, ASSET_GEO_LOOKUP
-
-    now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-    new_intel_rows = []
-    new_asset_rows = []
-
-    for item in processed:
-        aid = item["asset_id"]
-        prob = item["predicted_probability"]
-        atype = item["asset_type"]
-        is_gw = 1 if atype == "Network Gateway" else 0
-
-        intel_row = {
-            "Asset_ID": aid,
-            "Timestamp": now_utc,
-            "Asset_Type": atype,
-            "Technology": item["technology"],
-            "Continent": item.get("continent", "Global"),
-            "Region": item.get("region", item["city"]),
-            "Is_Network_Gateway": is_gw,
-            "Is_Local_Peak_Hour": 0,
-            "Signal_Strength_dBm": item["signal_strength_dbm"],
-            "Latency_ms": item["latency_ms"],
-            "Packet_Loss_pct": item["packet_loss_pct"],
-            "Throughput_Mbps": item["throughput_mbps"],
-            "Connected_Users": item["connected_users"],
-            "Traffic_Load_pct": item["traffic_load_pct"],
-            "Call_Drop_Rate_pct": item["call_drop_rate_pct"],
-            "Resource_Utilization_pct": item["resource_utilization_pct"],
-            "Latency_ms_delta_1": 0.0,
-            "Packet_Loss_pct_delta_1": 0.0,
-            "Throughput_Mbps_delta_1": 0.0,
-            "Resource_Utilization_pct_delta_1": 0.0,
-            "Latency_ms_delta_24h": 0.0,
-            "Packet_Loss_pct_delta_24h": 0.0,
-            "Throughput_Mbps_delta_24h": 0.0,
-            "Resource_Utilization_pct_delta_24h": 0.0,
-            "Predicted_Probability": prob,
-            "Risk_Level": item["risk_level"],
-            "Confidence_Level": "High" if prob >= 0.65 or prob <= 0.15 else "Medium",
-            "Surveillance_Mode_Flag": 1 if prob >= 0.35 else 0,
-            "Balanced_Mode_Flag": 1 if prob >= 0.50 else 0,
-            "Dispatch_Mode_Flag": 1 if prob >= 0.55 else 0,
-            "Likely_Issue_Category": item["likely_issue_category"],
-            "Recommended_Action_Category": "Dispatch_Investigation" if item["risk_level"] in ["Critical", "High"] else "Routine_Surveillance",
-            "Recommended_Action": item["recommended_action"],
-            "Recommended_Urgency": item["urgency"],
-            "Operational_Severity_Score": item.get("operational_severity_score", 0.0),
-            "Priority_Score": item["priority_score"],
-            "Demonstration_Status": "Live_Batch_Ingested",
-            "Explanation_Text": f"Batch upload evaluation shows {item['likely_issue_category'].replace('_', ' ')} (Probability: {round(prob*100, 1)}%, Priority: {item['priority_score']}).",
-            "Investigation_Checklist": "\n".join(item.get("checklist", []))
-        }
-        new_intel_rows.append(intel_row)
-
-        asset_row = {
-            "Asset_ID": aid,
-            "Asset_Type": atype,
-            "Continent": item.get("continent", "Global"),
-            "Country": item["country"],
-            "City": item["city"],
-            "Region": item.get("region", item["city"]),
-            "Latitude": item["latitude"],
-            "Longitude": item["longitude"],
-            "Signal_Strength_dBm": item["signal_strength_dbm"],
-            "Latency_ms": item["latency_ms"],
-            "Packet_Loss_pct": item["packet_loss_pct"],
-            "Throughput_Mbps": item["throughput_mbps"],
-            "Connected_Users": item["connected_users"],
-            "Traffic_Load_pct": item["traffic_load_pct"],
-            "Call_Drop_Rate_pct": item["call_drop_rate_pct"],
-            "Resource_Utilization_pct": item["resource_utilization_pct"],
-            "Timestamp": now_utc
-        }
-        new_asset_rows.append(asset_row)
-
-        # Update high-precision GPS coordinate index in-memory
-        ASSET_GEO_LOOKUP[aid] = {
-            "latitude": item["latitude"],
-            "longitude": item["longitude"],
-            "city": item["city"],
-            "country": item["country"],
-            "continent": item.get("continent", "Global"),
-            "region": item.get("region", item["city"])
-        }
-
-    df_new_intel = pd.DataFrame(new_intel_rows)
-    df_new_assets = pd.DataFrame(new_asset_rows)
-
-    # 1. Update in-memory datasets immediately
-    if not df_intel.empty:
-        df_intel = pd.concat([df_new_intel, df_intel], ignore_index=True)
-    else:
-        df_intel = df_new_intel
-
-    if not df_assets_all.empty:
-        df_assets_all = pd.concat([df_new_assets, df_assets_all], ignore_index=True)
-    else:
-        df_assets_all = df_new_assets
-
-    # 2. Persist to master disk CSV files
-    try:
-        if os.path.exists(INTELLIGENCE_CSV):
-            df_new_intel.to_csv(INTELLIGENCE_CSV, mode="a", header=False, index=False)
-        else:
-            df_new_intel.to_csv(INTELLIGENCE_CSV, index=False)
-
-        if os.path.exists(ASSETS_CSV):
-            df_new_assets.to_csv(ASSETS_CSV, mode="a", header=False, index=False)
-        else:
-            df_new_assets.to_csv(ASSETS_CSV, index=False)
-        print(f"[BATCH-UPLOAD] Stored {len(processed)} new assets in master dataset ({INTELLIGENCE_CSV} and {ASSETS_CSV}).")
-    except Exception as e:
-        print(f"[BATCH-UPLOAD] Storage warning: {e}")
-
-    # 3. Persist to cloud PostgreSQL database if DATABASE_URL is set
-    if DATABASE_URL:
-        try:
-            import psycopg2
-            from psycopg2.extras import execute_batch
-            _db_conn = psycopg2.connect(DATABASE_URL, connect_timeout=3)
-            _db_conn.autocommit = True
-            _db_cur = _db_conn.cursor()
-
-            _asset_insert_sql = """
-            INSERT INTO assets (
-                asset_id, asset_type, continent, country, city, region,
-                latitude, longitude, signal_strength_dbm, latency_ms,
-                packet_loss_pct, throughput_mbps, connected_users,
-                traffic_load_pct, call_drop_rate_pct, resource_utilization_pct, timestamp
-            ) VALUES (
-                %(Asset_ID)s, %(Asset_Type)s, %(Continent)s, %(Country)s, %(City)s, %(Region)s,
-                %(Latitude)s, %(Longitude)s, %(Signal_Strength_dBm)s, %(Latency_ms)s,
-                %(Packet_Loss_pct)s, %(Throughput_Mbps)s, %(Connected_Users)s,
-                %(Traffic_Load_pct)s, %(Call_Drop_Rate_pct)s, %(Resource_Utilization_pct)s, %(Timestamp)s
-            ) ON CONFLICT (asset_id) DO UPDATE SET
-                signal_strength_dbm = EXCLUDED.signal_strength_dbm,
-                latency_ms = EXCLUDED.latency_ms,
-                packet_loss_pct = EXCLUDED.packet_loss_pct,
-                throughput_mbps = EXCLUDED.throughput_mbps,
-                connected_users = EXCLUDED.connected_users,
-                traffic_load_pct = EXCLUDED.traffic_load_pct,
-                resource_utilization_pct = EXCLUDED.resource_utilization_pct;
-            """
-            _asset_records = df_new_assets.where(pd.notnull(df_new_assets), None).to_dict(orient="records")
-            execute_batch(_db_cur, _asset_insert_sql, _asset_records, page_size=500)
-
-            _intel_insert_sql = """
-            INSERT INTO operator_intelligence (
-                asset_id, timestamp, predicted_probability, risk_level, confidence_level,
-                surveillance_mode_flag, balanced_mode_flag, dispatch_mode_flag,
-                likely_issue_category, recommended_action_category, recommended_action,
-                recommended_urgency, operational_severity_score, priority_score,
-                demonstration_status, explanation_text
-            ) VALUES (
-                %(Asset_ID)s, %(Timestamp)s, %(Predicted_Probability)s, %(Risk_Level)s, %(Confidence_Level)s,
-                %(Surveillance_Mode_Flag)s, %(Balanced_Mode_Flag)s, %(Dispatch_Mode_Flag)s,
-                %(Likely_Issue_Category)s, %(Recommended_Action_Category)s, %(Recommended_Action)s,
-                %(Recommended_Urgency)s, %(Operational_Severity_Score)s, %(Priority_Score)s,
-                %(Demonstration_Status)s, %(Explanation_Text)s
-            );
-            """
-            _intel_records = df_new_intel.where(pd.notnull(df_new_intel), None).to_dict(orient="records")
-            execute_batch(_db_cur, _intel_insert_sql, _intel_records, page_size=500)
-
-            _upload_id = f"UPL-{uuid.uuid4().hex[:8].upper()}"
-            _db_cur.execute(
-                """INSERT INTO batch_uploads (
-                    upload_id, filename, total_assets, critical_count, high_count,
-                    medium_count, healthy_count, avg_probability, avg_latency_ms, avg_packet_loss_pct
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s);""",
-                (
-                    _upload_id,
-                    file.filename if file and file.filename else "batch_dataset.csv",
-                    len(processed),
-                    sum(1 for a in processed if a["risk_level"] == "Critical"),
-                    sum(1 for a in processed if a["risk_level"] == "High"),
-                    sum(1 for a in processed if a["risk_level"] == "Medium"),
-                    sum(1 for a in processed if a["risk_level"] == "Low"),
-                    round(sum(a["predicted_probability"] for a in processed) / max(1, len(processed)), 3),
-                    round(sum(a["latency_ms"] for a in processed) / max(1, len(processed)), 1),
-                    round(sum(a["packet_loss_pct"] for a in processed) / max(1, len(processed)), 2),
-                )
-            )
-            _db_cur.close()
-            _db_conn.close()
-            print(f"[BATCH-UPLOAD] Committed {len(processed)} assets and batch upload {_upload_id} to cloud PostgreSQL.")
-        except Exception as _e:
-            print(f"[BATCH-UPLOAD] Cloud database commit note: {_e}")
+    # Note: Batch upload is an isolated on-the-fly triage tool.
+    # It evaluates arbitrary CSV files without mutating the global map or fleet stores.
 
     total = len(processed)
     critical_cnt = sum(1 for a in processed if a["risk_level"] == "Critical")
@@ -1827,7 +1607,7 @@ async def batch_upload_endpoint(
     if file and hasattr(file, "filename") and file.filename:
         display_filename = file.filename
     elif is_sample_requested:
-        display_filename = "nexusnet_ahmedabad_batch_dataset.csv" if chosen_sample == "ahmedabad" else "nexusnet_sample_batch_global.csv"
+        display_filename = "nexusnet_sample_batch_global.csv"
     elif upload_attempted:
         display_filename = "uploaded_batch_telemetry.csv"
 
@@ -1855,15 +1635,6 @@ async def get_batch_template():
         content=SAMPLE_BATCH_CSV.strip(),
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=nexusnet_batch_telemetry_template.csv"}
-    )
-
-
-@app.get("/api/batch-ahmedabad")
-async def get_batch_ahmedabad():
-    return Response(
-        content=AHMEDABAD_BATCH_CSV.strip(),
-        media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=nexusnet_ahmedabad_batch_dataset.csv"}
     )
 
 
