@@ -215,13 +215,22 @@ export async function analyzeTelemetry(
  * POST /api/batch-upload
  * Uploads a batch CSV file or pre-canned batch for multi-asset ML evaluation.
  */
-export async function uploadBatchDataset(file?: File, csvText?: string): Promise<BatchUploadResponse> {
+export async function uploadBatchDataset(
+  file?: File,
+  csvText?: string,
+  isSample = false,
+  sampleType: 'global' | 'ahmedabad' = 'global'
+): Promise<BatchUploadResponse> {
   const formData = new FormData();
   if (file) {
-    formData.append('file', file);
+    formData.append('file', file, file.name);
   }
   if (csvText) {
     formData.append('csv_text', csvText);
+  }
+  if (isSample) {
+    formData.append('is_sample', 'true');
+    formData.append('sample_type', sampleType);
   }
 
   return request<BatchUploadResponse>('/api/batch-upload', {
@@ -235,4 +244,11 @@ export async function uploadBatchDataset(file?: File, csvText?: string): Promise
  */
 export function getBatchTemplateDownloadUrl(): string {
   return `${API_BASE_URL}/api/batch-template`;
+}
+
+/**
+ * GET /api/batch-ahmedabad URL
+ */
+export function getAhmedabadBatchDownloadUrl(): string {
+  return `${API_BASE_URL}/api/batch-ahmedabad`;
 }

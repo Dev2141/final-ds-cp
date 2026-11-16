@@ -1,0 +1,21 @@
+Asset_ID,Asset_Type,Technology,City,Country,Continent,Region,Latitude,Longitude,Connected_Users,Latency_ms,Packet_Loss_pct,Throughput_Mbps,Traffic_Load_pct,Resource_Utilization_pct,Call_Drop_Rate_pct,Signal_Strength_dBm
+TWR-AMD-001,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.0915,72.5975,14500,132.4,5.2,105.0,95.0,94.0,4.6,-104.0
+GTW-AMD-002,Network Gateway,5G NR,Ahmedabad,India,Asia,APAC,23.0373,72.512,21000,118.0,4.1,320.0,68.0,74.0,1.2,-72.0
+BST-AMD-003,Base Station,5G NR,Ahmedabad,India,Asia,APAC,23.0234,72.5998,8800,88.5,2.9,260.0,88.0,85.0,2.4,-86.0
+TWR-AMD-004,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.0365,72.5611,9200,82.0,2.6,290.0,84.0,81.0,2.1,-89.0
+BST-AMD-005,Base Station,5G NR,Ahmedabad,India,Asia,APAC,23.0125,72.5085,6100,54.0,1.4,410.0,62.0,87.0,0.8,-79.0
+RTR-AMD-006,Small Cell,5G NR,Ahmedabad,India,Asia,APAC,23.041,72.576,3400,48.0,2.2,380.0,55.0,58.0,0.6,-74.0
+TWR-AMD-007,Macro Cell Tower,4G LTE,Ahmedabad,India,Asia,APAC,23.021,72.469,7800,62.0,1.8,180.0,74.0,70.0,1.4,-92.0
+BST-AMD-008,Base Station,4G LTE,Ahmedabad,India,Asia,APAC,22.9965,72.6025,4500,32.0,0.5,220.0,48.0,51.0,0.3,-76.0
+GTW-AMD-009,Network Gateway,5G NR,Ahmedabad,India,Asia,APAC,23.0734,72.6266,26000,19.5,0.2,1400.0,44.0,46.0,0.1,-64.0
+TWR-AMD-010,Macro Cell Tower,4G LTE,Ahmedabad,India,Asia,APAC,22.961,72.632,5200,38.0,0.6,210.0,52.0,55.0,0.4,-80.0
+BST-AMD-011,Base Station,5G NR,Ahmedabad,India,Asia,APAC,23.035,72.529,4900,28.0,0.4,520.0,46.0,49.0,0.2,-73.0
+TWR-AMD-012,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.079,72.498,5800,25.0,0.3,580.0,42.0,45.0,0.2,-71.0
+RTR-AMD-013,Small Cell,5G NR,Ahmedabad,India,Asia,APAC,23.0245,72.559,4200,76.0,2.4,310.0,86.0,82.0,1.9,-88.0
+BST-AMD-014,Base Station,4G LTE,Ahmedabad,India,Asia,APAC,23.111,72.585,3800,34.0,0.5,240.0,45.0,48.0,0.3,-77.0
+TWR-AMD-015,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.013,72.5625,6500,68.0,1.9,360.0,66.0,69.0,1.1,-82.0
+GTW-AMD-016,Network Gateway,5G NR,Ahmedabad,India,Asia,APAC,23.068,72.659,19500,22.0,0.3,1150.0,48.0,50.0,0.1,-68.0
+BST-AMD-017,Base Station,5G NR,Ahmedabad,India,Asia,APAC,22.981,72.601,4100,29.0,0.4,490.0,43.0,46.0,0.2,-75.0
+TWR-AMD-018,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.051,72.514,5600,26.0,0.3,560.0,44.0,47.0,0.2,-72.0
+RTR-AMD-019,Small Cell,5G NR,Ahmedabad,India,Asia,APAC,23.044,72.502,2800,23.0,0.2,680.0,38.0,40.0,0.1,-69.0
+TWR-AMD-020,Macro Cell Tower,4G LTE,Ahmedabad,India,Asia,APAC,22.984,72.501,3600,35.0,0.5,230.0,42.0,44.0,0.3,-78.0

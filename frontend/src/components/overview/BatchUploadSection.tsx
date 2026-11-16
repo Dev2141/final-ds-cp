@@ -15,7 +15,7 @@ import {
   Info,
   SlidersHorizontal,
 } from 'lucide-react';
-import { uploadBatchDataset, getBatchTemplateDownloadUrl } from '../../api/client';
+import { uploadBatchDataset, getBatchTemplateDownloadUrl, getAhmedabadBatchDownloadUrl } from '../../api/client';
 import { BatchUploadResponse, ProcessedBatchAsset } from '../../types/intelligence';
 import { RiskBadge } from '../common/RiskBadge';
 import { UrgencyBadge } from '../common/UrgencyBadge';
@@ -26,6 +26,7 @@ interface BatchUploadSectionProps {
 
 export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUploadSuccess }) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileRowCount, setFileRowCount] = useState<number | null>(null);
   const [dragActive, setDragActive] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +39,17 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Parse row count from file for UI preview
+  const inspectFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const lines = text.trim().split(/\r\n|\n/).filter((l) => l.trim().length > 0);
+      setFileRowCount(Math.max(0, lines.length - 1));
+    } catch {
+      setFileRowCount(null);
+    }
+  };
+
   // Drag and drop handlers
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
@@ -49,38 +61,66 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
     }
   };
 
-  const handleDrop = (e: React.DragEvent) => {
+  const handleDrop = async (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       const file = e.dataTransfer.files[0];
-      if (file.name.endsWith('.csv') || file.type === 'text/csv') {
+      const isCsv =
+        file.name.toLowerCase().endsWith('.csv') ||
+        file.type.includes('csv') ||
+        file.type.includes('excel') ||
+        file.type === 'text/plain';
+
+      if (isCsv) {
         setSelectedFile(file);
         setError(null);
+        await inspectFile(file);
       } else {
         setError('Please upload a valid .csv file.');
       }
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      setSelectedFile(e.target.files[0]);
+      const file = e.target.files[0];
+      setSelectedFile(file);
       setError(null);
+      await inspectFile(file);
     }
   };
 
   // Submit and process batch
-  const handleProcessBatch = async (fileToUpload?: File) => {
+  const handleProcessBatch = async (
+    fileToUpload?: File,
+    isSample = false,
+    sampleType: 'global' | 'ahmedabad' = 'global'
+  ) => {
     const file = fileToUpload || selectedFile;
+    if (!file && !isSample) {
+      setError('Please select or drop a CSV file to evaluate.');
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
     try {
-      const res = await uploadBatchDataset(file || undefined);
+      let textContent: string | undefined = undefined;
+      if (file) {
+        try {
+          textContent = await file.text();
+        } catch (textErr) {
+          console.warn('Could not read file as text directly, using binary stream:', textErr);
+        }
+      }
+
+      const res = await uploadBatchDataset(file || undefined, textContent, isSample, sampleType);
       setBatchResult(res);
       setSelectedFile(null);
+      setFileRowCount(null);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -88,15 +128,20 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
         onUploadSuccess();
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to process batch dataset. Please verify the CSV format.');
+      setError(err.detail || err.message || 'Failed to process batch dataset. Please verify the CSV format.');
     } finally {
       setLoading(false);
     }
   };
 
-  // 1-Click demo test batch
+  // 1-Click demo test batch - Ahmedabad (20 nodes)
+  const handleLoadAhmedabadBatch = () => {
+    handleProcessBatch(undefined, true, 'ahmedabad');
+  };
+
+  // 1-Click demo test batch - Global sample (12 nodes)
   const handleLoadSampleBatch = () => {
-    handleProcessBatch(undefined);
+    handleProcessBatch(undefined, true, 'global');
   };
 
   // Filter processed assets for table view
@@ -206,27 +251,48 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
         </div>
 
         {/* Action utility buttons */}
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <a
-            href={getBatchTemplateDownloadUrl()}
-            download="nexusnet_batch_telemetry_template.csv"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition-all cursor-pointer"
-            title="Download CSV column template with sample data"
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={handleLoadAhmedabadBatch}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-300/80 text-emerald-800 text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-60"
+            title="1-Click evaluate 20 Ahmedabad telecom nodes (Motera, SG Highway, Kalupur, etc.)"
           >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>Download CSV Template</span>
-          </a>
+            <Play className="w-3.5 h-3.5 fill-emerald-700 text-emerald-700" />
+            <span>Load Ahmedabad Batch (20 Nodes)</span>
+          </button>
 
           <button
             type="button"
             onClick={handleLoadSampleBatch}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-purple-50 hover:bg-purple-100 border border-purple-200/80 text-purple-700 text-xs font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-purple-50 hover:bg-purple-100 border border-purple-200/80 text-purple-700 text-xs font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-60"
             title="Evaluate 12 pre-configured sample nodes across global regions"
           >
-            <Play className="w-3.5 h-3.5 fill-purple-700" />
-            <span>Load Sample Batch (12 Nodes)</span>
+            <Play className="w-3.5 h-3.5 fill-purple-700 text-purple-700" />
+            <span>Load Global Sample (12 Nodes)</span>
           </button>
+
+          <a
+            href={getAhmedabadBatchDownloadUrl()}
+            download="nexusnet_ahmedabad_batch_dataset.csv"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition-all cursor-pointer"
+            title="Download Ahmedabad 20-node CSV file"
+          >
+            <Download className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Download Ahmedabad CSV</span>
+          </a>
+
+          <a
+            href={getBatchTemplateDownloadUrl()}
+            download="nexusnet_batch_telemetry_template.csv"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition-all cursor-pointer"
+            title="Download CSV column template with sample data"
+          >
+            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <span>Download Global Template</span>
+          </a>
         </div>
       </div>
 
@@ -241,14 +307,14 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
             dragActive
               ? 'border-purple-600 bg-purple-50/40'
               : selectedFile
-              ? 'border-emerald-400 bg-emerald-50/20'
+              ? 'border-emerald-500 bg-emerald-50/30'
               : 'border-slate-300 bg-slate-50/50 hover:bg-slate-50'
           }`}
         >
           <input
             ref={fileInputRef}
             type="file"
-            accept=".csv"
+            accept=".csv,text/csv,application/vnd.ms-excel,text/plain"
             onChange={handleFileChange}
             className="hidden"
             id="batch-csv-upload"
@@ -266,8 +332,9 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
             {selectedFile ? (
               <div>
                 <p className="text-sm font-bold text-slate-900">{selectedFile.name}</p>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {(selectedFile.size / 1024).toFixed(1)} KB • Ready for AI evaluation
+                <p className="text-xs text-emerald-700 font-medium mt-0.5">
+                  {(selectedFile.size / 1024).toFixed(1)} KB
+                  {fileRowCount !== null && ` • ${fileRowCount} Nodes Detected`} • Ready for AI Evaluation
                 </p>
               </div>
             ) : (
@@ -276,7 +343,7 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
                   Drag and drop your batch telemetry CSV here, or{' '}
                   <label
                     htmlFor="batch-csv-upload"
-                    className="text-purple-600 hover:text-purple-700 underline cursor-pointer"
+                    className="text-purple-600 hover:text-purple-700 underline cursor-pointer font-bold"
                   >
                     browse files
                   </label>
@@ -293,7 +360,11 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
             {selectedFile && (
               <button
                 type="button"
-                onClick={() => setSelectedFile(null)}
+                onClick={() => {
+                  setSelectedFile(null);
+                  setFileRowCount(null);
+                  if (fileInputRef.current) fileInputRef.current.value = '';
+                }}
                 className="px-4 py-2 rounded-full border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-white transition-all cursor-pointer"
               >
                 Cancel
@@ -302,9 +373,13 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
 
             <button
               type="button"
-              disabled={loading}
-              onClick={() => handleProcessBatch()}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-slate-900 hover:bg-purple-900 text-white text-xs font-bold shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50"
+              disabled={loading || !selectedFile}
+              onClick={() => handleProcessBatch(selectedFile || undefined, false)}
+              className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-bold shadow-md transition-all cursor-pointer ${
+                selectedFile
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-200 hover:shadow-lg'
+                  : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+              }`}
             >
               {loading ? (
                 <>
@@ -313,8 +388,12 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
                 </>
               ) : (
                 <>
-                  <Play className="w-3.5 h-3.5 fill-white" />
-                  <span>{selectedFile ? 'Evaluate Selected File' : 'Process Sample Batch'}</span>
+                  <Play className={`w-3.5 h-3.5 ${selectedFile ? 'fill-white' : 'fill-slate-400'}`} />
+                  <span>
+                    {selectedFile
+                      ? `Evaluate ${selectedFile.name} ${fileRowCount !== null ? `(${fileRowCount} Nodes)` : ''}`
+                      : 'Choose or drop a CSV file to evaluate'}
+                  </span>
                 </>
               )}
             </button>
@@ -331,6 +410,36 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
       {/* ── 3. SCORED BATCH RESULTS VIEW ────────────────────────────────────── */}
       {batchResult && (
         <div className="flex flex-col gap-6 animate-page-transition">
+          {/* Evaluation Banner */}
+          <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-gradient-to-r from-purple-50 via-indigo-50 to-emerald-50 border border-slate-200/80 flex-wrap gap-2">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold shadow-sm">
+                <CheckCircle2 className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-900">
+                    Evaluated Dataset: {batchResult.filename || 'batch_telemetry.csv'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                    {batchResult.summary.total_assets} Nodes Scored
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Scored live with NEXUSNET HistGradientBoosting ML model.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleClear}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold shadow-xs transition-all cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3 text-slate-500" />
+              <span>Evaluate New Batch</span>
+            </button>
+          </div>
+
           {/* Summary Bento Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {/* Total assets */}

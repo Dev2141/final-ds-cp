@@ -102,7 +102,7 @@ if DATABASE_URL:
     try:
         import psycopg2
         print(f"[STARTUP] Connecting to cloud PostgreSQL database via DATABASE_URL...")
-        _conn = psycopg2.connect(DATABASE_URL)
+        _conn = psycopg2.connect(DATABASE_URL, connect_timeout=3)
         _col_map = {c.lower(): c for c in [
             'Asset_ID', 'Timestamp', 'Asset_Type', 'Technology', 'Continent', 'Country', 'City', 'Region',
             'Latitude', 'Longitude', 'Signal_Strength_dBm', 'Latency_ms', 'Packet_Loss_pct', 'Throughput_Mbps',
@@ -1317,6 +1317,29 @@ RTR-TOR-014,Small Cell,5G NR,Toronto,Canada,North America,43.6532,-79.3832,2900,
 TWR-MUM-099,Macro Cell Tower,5G NR,Mumbai,India,Asia,19.0760,72.8777,14500,105.0,3.8,210.0,91.0,88.0,3.4,-96.0
 """
 
+AHMEDABAD_BATCH_CSV = """Asset_ID,Asset_Type,Technology,City,Country,Continent,Region,Latitude,Longitude,Connected_Users,Latency_ms,Packet_Loss_pct,Throughput_Mbps,Traffic_Load_pct,Resource_Utilization_pct,Call_Drop_Rate_pct,Signal_Strength_dBm
+TWR-AMD-001,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.0915,72.5975,14500,132.4,5.2,105.0,95.0,94.0,4.6,-104.0
+GTW-AMD-002,Network Gateway,5G NR,Ahmedabad,India,Asia,APAC,23.0373,72.5120,21000,118.0,4.1,320.0,68.0,74.0,1.2,-72.0
+BST-AMD-003,Base Station,5G NR,Ahmedabad,India,Asia,APAC,23.0234,72.5998,8800,88.5,2.9,260.0,88.0,85.0,2.4,-86.0
+TWR-AMD-004,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.0365,72.5611,9200,82.0,2.6,290.0,84.0,81.0,2.1,-89.0
+BST-AMD-005,Base Station,5G NR,Ahmedabad,India,Asia,APAC,23.0125,72.5085,6100,54.0,1.4,410.0,62.0,87.0,0.8,-79.0
+RTR-AMD-006,Small Cell,5G NR,Ahmedabad,India,Asia,APAC,23.0410,72.5760,3400,48.0,2.2,380.0,55.0,58.0,0.6,-74.0
+TWR-AMD-007,Macro Cell Tower,4G LTE,Ahmedabad,India,Asia,APAC,23.0210,72.4690,7800,62.0,1.8,180.0,74.0,70.0,1.4,-92.0
+BST-AMD-008,Base Station,4G LTE,Ahmedabad,India,Asia,APAC,22.9965,72.6025,4500,32.0,0.5,220.0,48.0,51.0,0.3,-76.0
+GTW-AMD-009,Network Gateway,5G NR,Ahmedabad,India,Asia,APAC,23.0734,72.6266,26000,19.5,0.2,1400.0,44.0,46.0,0.1,-64.0
+TWR-AMD-010,Macro Cell Tower,4G LTE,Ahmedabad,India,Asia,APAC,22.9610,72.6320,5200,38.0,0.6,210.0,52.0,55.0,0.4,-80.0
+BST-AMD-011,Base Station,5G NR,Ahmedabad,India,Asia,APAC,23.0350,72.5290,4900,28.0,0.4,520.0,46.0,49.0,0.2,-73.0
+TWR-AMD-012,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.0790,72.4980,5800,25.0,0.3,580.0,42.0,45.0,0.2,-71.0
+RTR-AMD-013,Small Cell,5G NR,Ahmedabad,India,Asia,APAC,23.0245,72.5590,4200,76.0,2.4,310.0,86.0,82.0,1.9,-88.0
+BST-AMD-014,Base Station,4G LTE,Ahmedabad,India,Asia,APAC,23.1110,72.5850,3800,34.0,0.5,240.0,45.0,48.0,0.3,-77.0
+TWR-AMD-015,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.0130,72.5625,6500,68.0,1.9,360.0,66.0,69.0,1.1,-82.0
+GTW-AMD-016,Network Gateway,5G NR,Ahmedabad,India,Asia,APAC,23.0680,72.6590,19500,22.0,0.3,1150.0,48.0,50.0,0.1,-68.0
+BST-AMD-017,Base Station,5G NR,Ahmedabad,India,Asia,APAC,22.9810,72.6010,4100,29.0,0.4,490.0,43.0,46.0,0.2,-75.0
+TWR-AMD-018,Macro Cell Tower,5G NR,Ahmedabad,India,Asia,APAC,23.0510,72.5140,5600,26.0,0.3,560.0,44.0,47.0,0.2,-72.0
+RTR-AMD-019,Small Cell,5G NR,Ahmedabad,India,Asia,APAC,23.0440,72.5020,2800,23.0,0.2,680.0,38.0,40.0,0.1,-69.0
+TWR-AMD-020,Macro Cell Tower,4G LTE,Ahmedabad,India,Asia,APAC,22.9840,72.5010,3600,35.0,0.5,230.0,42.0,44.0,0.3,-78.0
+"""
+
 def evaluate_single_telemetry(row: dict) -> dict:
     aid = str(row.get("Asset_ID") or row.get("asset_id") or f"BATCH-{uuid.uuid4().hex[:6].upper()}")
     atype = str(row.get("Asset_Type") or row.get("asset_type") or "Macro Cell Tower")
@@ -1486,26 +1509,68 @@ class BatchUploadPayload(BaseModel):
 async def batch_upload_endpoint(
     request: Request,
     file: Optional[UploadFile] = File(None),
-    csv_text: Optional[str] = Form(None)
+    csv_text: Optional[str] = Form(None),
+    is_sample: Optional[str] = Form(None),
+    sample_type: Optional[str] = Form(None)
 ):
     global df_intel, df_assets_all, ASSET_GEO_LOOKUP
     df_raw = None
+    upload_attempted = False
 
-    # 1. First priority: File upload parsed by FastAPI
-    if isinstance(file, UploadFile) and file.filename:
+    # Check query params as well safely
+    q_params = {}
+    try:
+        q_params = dict(request.query_params)
+    except Exception:
+        pass
+
+    is_sample_requested = (
+        is_sample in ["true", "1", True] or
+        q_params.get("sample") == "true" or
+        q_params.get("is_sample") == "true"
+    )
+    chosen_sample = sample_type or q_params.get("sample_type", "global")
+
+    # Safety net: Inspect raw form data only if multipart/form-urlencoded header is present
+    content_type = request.headers.get("content-type", "")
+    if "multipart/form-data" in content_type or "application/x-www-form-urlencoded" in content_type:
+        try:
+            form_data = await request.form()
+            if "csv_text" in form_data and isinstance(form_data["csv_text"], str) and form_data["csv_text"].strip():
+                csv_text = form_data["csv_text"]
+            if "file" in form_data and not isinstance(file, UploadFile):
+                form_file = form_data["file"]
+                if isinstance(form_file, UploadFile) or hasattr(form_file, "read"):
+                    file = form_file
+            if "is_sample" in form_data:
+                if str(form_data["is_sample"]).lower() in ["true", "1"]:
+                    is_sample_requested = True
+            if "sample_type" in form_data and form_data["sample_type"]:
+                chosen_sample = str(form_data["sample_type"])
+        except Exception:
+            pass
+
+    # 1. First priority: Direct CSV text from form field (proxy-safe, UTF-8 lossless)
+    if isinstance(csv_text, str) and csv_text.strip():
+        upload_attempted = True
+        try:
+            df_raw = pd.read_csv(io.StringIO(csv_text.strip()))
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Failed to parse CSV text content: {str(e)}")
+
+    # 2. Second priority: Multipart file upload
+    if (df_raw is None or df_raw.empty) and isinstance(file, UploadFile):
+        upload_attempted = True
         try:
             content = await file.read()
             if content:
-                df_raw = pd.read_csv(io.BytesIO(content))
+                try:
+                    text_decoded = content.decode("utf-8")
+                except UnicodeDecodeError:
+                    text_decoded = content.decode("latin1", errors="ignore")
+                df_raw = pd.read_csv(io.StringIO(text_decoded))
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Failed to parse uploaded CSV file: {str(e)}")
-
-    # 2. Second priority: Form field csv_text
-    if (df_raw is None or df_raw.empty) and isinstance(csv_text, str) and csv_text.strip():
-        try:
-            df_raw = pd.read_csv(io.StringIO(csv_text))
-        except Exception as e:
-            raise HTTPException(status_code=400, detail=f"Failed to parse CSV text: {str(e)}")
 
     # 3. Third priority: JSON body
     if df_raw is None or df_raw.empty:
@@ -1513,21 +1578,38 @@ async def batch_upload_endpoint(
         if "application/json" in content_type:
             try:
                 body = await request.json()
-                if isinstance(body, dict) and body.get("csv_text"):
-                    df_raw = pd.read_csv(io.StringIO(body["csv_text"]))
-                elif isinstance(body, dict) and body.get("items"):
-                    df_raw = pd.DataFrame(body["items"])
+                if isinstance(body, dict):
+                    if body.get("is_sample") is True:
+                        is_sample_requested = True
+                    if body.get("sample_type"):
+                        chosen_sample = str(body["sample_type"])
+                    if body.get("csv_text"):
+                        upload_attempted = True
+                        df_raw = pd.read_csv(io.StringIO(body["csv_text"]))
+                    elif body.get("items"):
+                        upload_attempted = True
+                        df_raw = pd.DataFrame(body["items"])
                 elif isinstance(body, list):
+                    upload_attempted = True
                     df_raw = pd.DataFrame(body)
-            except Exception:
-                pass
+            except Exception as e:
+                if upload_attempted:
+                    raise HTTPException(status_code=400, detail=f"Failed to parse JSON body: {str(e)}")
 
-    # 4. Fallback to sample data
+    # 4. Fallback handling: NEVER silently override an uploaded file with sample data!
     if df_raw is None or df_raw.empty:
-        df_raw = pd.read_csv(io.StringIO(SAMPLE_BATCH_CSV))
+        if is_sample_requested:
+            sample_content = AHMEDABAD_BATCH_CSV if chosen_sample == "ahmedabad" else SAMPLE_BATCH_CSV
+            df_raw = pd.read_csv(io.StringIO(sample_content))
+        elif upload_attempted:
+            raise HTTPException(status_code=400, detail="The uploaded CSV dataset is empty or unreadable. Please check file formatting.")
+        else:
+            # Default to Global sample only if completely empty demo request
+            sample_content = AHMEDABAD_BATCH_CSV if chosen_sample == "ahmedabad" else SAMPLE_BATCH_CSV
+            df_raw = pd.read_csv(io.StringIO(sample_content))
 
     if df_raw is None or df_raw.empty:
-        raise HTTPException(status_code=400, detail="Uploaded dataset is empty or unreadable.")
+        raise HTTPException(status_code=400, detail="Batch dataset is empty or unreadable.")
 
     processed = []
     for _, row in df_raw.iterrows():
@@ -1661,7 +1743,7 @@ async def batch_upload_endpoint(
         try:
             import psycopg2
             from psycopg2.extras import execute_batch
-            _db_conn = psycopg2.connect(DATABASE_URL)
+            _db_conn = psycopg2.connect(DATABASE_URL, connect_timeout=3)
             _db_conn.autocommit = True
             _db_cur = _db_conn.cursor()
 
@@ -1740,9 +1822,18 @@ async def batch_upload_endpoint(
     avg_latency = round(sum(a["latency_ms"] for a in processed) / max(1, total), 1)
     avg_loss = round(sum(a["packet_loss_pct"] for a in processed) / max(1, total), 2)
 
+    # Determine human-friendly display filename
+    display_filename = "batch_telemetry_dataset.csv"
+    if file and hasattr(file, "filename") and file.filename:
+        display_filename = file.filename
+    elif is_sample_requested:
+        display_filename = "nexusnet_ahmedabad_batch_dataset.csv" if chosen_sample == "ahmedabad" else "nexusnet_sample_batch_global.csv"
+    elif upload_attempted:
+        display_filename = "uploaded_batch_telemetry.csv"
+
     return {
         "success": True,
-        "filename": file.filename if file and file.filename else "batch_telemetry_dataset.csv",
+        "filename": display_filename,
         "total_assets": total,
         "summary": {
             "total_assets": total,
@@ -1761,9 +1852,18 @@ async def batch_upload_endpoint(
 @app.get("/api/batch-template")
 async def get_batch_template():
     return Response(
-        content=SAMPLE_BATCH_CSV,
+        content=SAMPLE_BATCH_CSV.strip(),
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=nexusnet_batch_telemetry_template.csv"}
+    )
+
+
+@app.get("/api/batch-ahmedabad")
+async def get_batch_ahmedabad():
+    return Response(
+        content=AHMEDABAD_BATCH_CSV.strip(),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=nexusnet_ahmedabad_batch_dataset.csv"}
     )
 
 
