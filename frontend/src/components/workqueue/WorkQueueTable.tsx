@@ -38,6 +38,11 @@ const ISSUE_LABELS: Record<string, string> = {
   No_Immediate_Issue_Detected: 'No Immediate Issue',
 };
 
+const getAssetDetailUrl = (assetId: string, timestamp?: string) =>
+  timestamp
+    ? `/assets/${encodeURIComponent(assetId)}?timestamp=${encodeURIComponent(timestamp)}`
+    : `/assets/${encodeURIComponent(assetId)}`;
+
 /** Mobile card shown at sm breakpoint and below */
 const MobileCard: React.FC<{
   item: WorkQueueItem;
@@ -57,7 +62,7 @@ const MobileCard: React.FC<{
           </span>
           <div>
             <Link
-              to={`/assets/${item.Asset_ID}`}
+              to={getAssetDetailUrl(item.Asset_ID, item.Timestamp)}
               className="font-mono font-bold text-sm text-slate-900 hover:text-purple-600 transition-colors"
             >
               {item.Asset_ID}
@@ -137,7 +142,7 @@ const MobileCard: React.FC<{
       {/* Actions */}
       <div className="flex items-center gap-2 pt-1 border-t border-slate-100 flex-wrap">
         <Link
-          to={`/assets/${item.Asset_ID}`}
+          to={getAssetDetailUrl(item.Asset_ID, item.Timestamp)}
           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-900 hover:bg-purple-600 text-white text-[11px] font-semibold transition-colors"
         >
           Open Investigation <ArrowUpRight className="w-3 h-3" />
@@ -245,7 +250,7 @@ export const WorkQueueTable: React.FC<WorkQueueTableProps> = ({
                     <div>
                       <div className="flex items-center gap-2">
                         <Link
-                          to={`/assets/${item.Asset_ID}`}
+                          to={getAssetDetailUrl(item.Asset_ID, item.Timestamp)}
                           className="font-mono font-bold text-sm text-slate-900 hover:text-purple-600 transition-colors"
                         >
                           {item.Asset_ID}
@@ -326,7 +331,7 @@ export const WorkQueueTable: React.FC<WorkQueueTableProps> = ({
                     </button>
                   </div>
                   <Link
-                    to={`/assets/${item.Asset_ID}`}
+                    to={getAssetDetailUrl(item.Asset_ID, item.Timestamp)}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 hover:bg-purple-600 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
                   >
                     <span>Open Investigation</span>
@@ -435,7 +440,7 @@ export const WorkQueueTable: React.FC<WorkQueueTableProps> = ({
                             )}
                           </button>
                           <Link
-                            to={`/assets/${item.Asset_ID}`}
+                            to={getAssetDetailUrl(item.Asset_ID, item.Timestamp)}
                             onClick={(e) => e.stopPropagation()}
                             className="font-mono font-bold text-xs text-slate-900 hover:text-purple-600 transition-colors"
                           >
@@ -536,7 +541,7 @@ export const WorkQueueTable: React.FC<WorkQueueTableProps> = ({
                             <Bookmark className="w-3.5 h-3.5" />
                           </button>
                           <Link
-                            to={`/assets/${item.Asset_ID}`}
+                            to={getAssetDetailUrl(item.Asset_ID, item.Timestamp)}
                             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-900 group-hover:bg-purple-600 text-white text-[10px] font-semibold transition-colors whitespace-nowrap"
                           >
                             Investigate <ArrowUpRight className="w-3 h-3" />
@@ -613,7 +618,7 @@ export const WorkQueueTable: React.FC<WorkQueueTableProps> = ({
                                   {item.Investigation_Checklist}
                                 </p>
                                 <Link
-                                  to={`/assets/${item.Asset_ID}`}
+                                  to={getAssetDetailUrl(item.Asset_ID, item.Timestamp)}
                                   className="inline-flex items-center gap-1 text-[11px] text-purple-600 font-medium hover:text-purple-700 mt-1.5 transition-colors"
                                 >
                                   View full checklist in asset detail{' '}

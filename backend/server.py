@@ -434,7 +434,10 @@ async def get_work_queue(mode: str = Query("balanced", pattern="^(surveillance|b
 
 # 3. GET /api/assets/{asset_id}
 @app.get("/api/assets/{asset_id}")
-async def get_asset_detail(asset_id: str = FastAPIPath(..., description="Asset ID")):
+async def get_asset_detail(
+    asset_id: str = FastAPIPath(..., description="Asset ID"),
+    timestamp: Optional[str] = Query(None, description="Optional observation timestamp")
+):
     match = df_intel[df_intel["Asset_ID"] == asset_id]
 
     if match.empty:
@@ -457,7 +460,22 @@ async def get_asset_detail(asset_id: str = FastAPIPath(..., description="Asset I
                 }
         raise HTTPException(status_code=404, detail=f"Asset {asset_id} not found in intelligence database")
 
-    row = match.iloc[0]
+    # 1. Match specific timestamp if requested
+    selected_row = None
+    if timestamp:
+        ts_match = match[match["Timestamp"] == timestamp]
+        if not ts_match.empty:
+            selected_row = ts_match.iloc[0]
+
+    # 2. Otherwise prioritize the highest-risk / alert observation that triggered triage
+    if selected_row is None:
+        sorted_match = match.sort_values(
+            by=["Predicted_Probability", "Priority_Score"],
+            ascending=[False, False]
+        )
+        selected_row = sorted_match.iloc[0]
+
+    row = selected_row
     obs_dict = clean_dict(row.to_dict())
 
     # Strict governance: remove ground-truth columns from operator output if present
@@ -489,7 +507,10 @@ async def get_asset_detail(asset_id: str = FastAPIPath(..., description="Asset I
 
 # 4. GET /api/assets/{asset_id}/history
 @app.get("/api/assets/{asset_id}/history")
-async def get_asset_history(asset_id: str = FastAPIPath(..., description="Asset ID")):
+async def get_asset_history(
+    asset_id: str = FastAPIPath(..., description="Asset ID"),
+    timestamp: Optional[str] = Query(None, description="Optional observation timestamp")
+):
     # If sample_asset_histories.csv has data for this asset
     if not df_history.empty and "Asset_ID" in df_history.columns:
         match = df_history[df_history["Asset_ID"] == asset_id]
@@ -515,7 +536,13 @@ async def get_asset_history(asset_id: str = FastAPIPath(..., description="Asset 
 
     # If no stored history, generate a synthetic 28-reading telemetry sequence matching latest observation
     base_match = df_intel[df_intel["Asset_ID"] == asset_id]
-    latest = base_match.iloc[0] if not base_match.empty else None
+    latest = None
+    if not base_match.empty:
+        if timestamp:
+            ts_m = base_match[base_match["Timestamp"] == timestamp]
+            latest = ts_m.iloc[0] if not ts_m.empty else base_match.sort_values(by=["Predicted_Probability", "Priority_Score"], ascending=[False, False]).iloc[0]
+        else:
+            latest = base_match.sort_values(by=["Predicted_Probability", "Priority_Score"], ascending=[False, False]).iloc[0]
 
     base_lat = float(latest["Latency_ms"]) if latest is not None else 45.0
     base_loss = float(latest["Packet_Loss_pct"]) if latest is not None else 0.8

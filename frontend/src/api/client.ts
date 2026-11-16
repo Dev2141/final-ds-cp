@@ -131,16 +131,18 @@ export async function getWorkQueue(mode: OperatingMode = 'balanced'): Promise<Wo
  * GET /api/assets/{asset_id}
  * Returns deep diagnostic detail, prediction-time telemetry, explanation, and checklist for one asset.
  */
-export async function getAssetDetail(assetId: string): Promise<AssetDetailResponse> {
-  return request<AssetDetailResponse>(`/api/assets/${encodeURIComponent(assetId)}`);
+export async function getAssetDetail(assetId: string, timestamp?: string): Promise<AssetDetailResponse> {
+  const query = timestamp ? `?timestamp=${encodeURIComponent(timestamp)}` : '';
+  return request<AssetDetailResponse>(`/api/assets/${encodeURIComponent(assetId)}${query}`);
 }
 
 /**
  * GET /api/assets/{asset_id}/history
  * Returns 28-reading time-series telemetry history for charting.
  */
-export async function getAssetHistory(assetId: string): Promise<AssetHistoryResponse> {
-  return request<AssetHistoryResponse>(`/api/assets/${encodeURIComponent(assetId)}/history`);
+export async function getAssetHistory(assetId: string, timestamp?: string): Promise<AssetHistoryResponse> {
+  const query = timestamp ? `?timestamp=${encodeURIComponent(timestamp)}` : '';
+  return request<AssetHistoryResponse>(`/api/assets/${encodeURIComponent(assetId)}/history${query}`);
 }
 
 /**

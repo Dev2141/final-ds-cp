@@ -42,5 +42,5 @@ Thumbs.db
 *.tmp
 *.bak
 
-# Windows generated files
-desktop.ini
+# Local batch test datasets (never commit to remote)
+*udaipur*.csv

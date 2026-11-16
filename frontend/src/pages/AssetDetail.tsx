@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { ServerCrash, RefreshCw, Loader2, Sparkles, Server } from 'lucide-react';
 import { useIntelligence, BACKEND_UNAVAILABLE_MESSAGE } from '../context/IntelligenceContext';
 import { getAssetDetail, getAssetHistory } from '../api/client';
@@ -28,7 +28,9 @@ const SkeletonBlock: React.FC<{ h?: string }> = ({ h = 'h-32' }) => (
 
 export const AssetDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const assetId = id || '';
+  const timestamp = searchParams.get('timestamp') || undefined;
   const { isBackendOnline, checkBackend } = useIntelligence();
 
   const [detail, setDetail] = useState<AssetDetailResponse | null>(null);
@@ -51,7 +53,7 @@ export const AssetDetail: React.FC = () => {
     if (!assetId) return;
     setLoadingDetail(true);
     setDetailError(null);
-    getAssetDetail(assetId)
+    getAssetDetail(assetId, timestamp)
       .then(setDetail)
       .catch((err) => setDetailError(err.message || BACKEND_UNAVAILABLE_MESSAGE))
       .finally(() => setLoadingDetail(false));
@@ -61,7 +63,7 @@ export const AssetDetail: React.FC = () => {
     if (!assetId) return;
     setLoadingHistory(true);
     setHistoryError(null);
-    getAssetHistory(assetId)
+    getAssetHistory(assetId, timestamp)
       .then(setHistory)
       .catch((err) => setHistoryError(err.message || BACKEND_UNAVAILABLE_MESSAGE))
       .finally(() => setLoadingHistory(false));
@@ -72,7 +74,7 @@ export const AssetDetail: React.FC = () => {
     fetchDetail();
     fetchHistory();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isBackendOnline, assetId]);
+  }, [isBackendOnline, assetId, timestamp]);
 
   // ── Compose a minimal WorkQueueItem stub for modal (uses obs fields) ──────
 
