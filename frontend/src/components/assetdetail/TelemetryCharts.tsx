@@ -101,15 +101,25 @@ const CustomTooltip: React.FC<TooltipProps<number, string> & { unit: string }> =
   unit,
 }) => {
   if (!active || !payload?.length) return null;
-  const val = payload[0]?.value;
-  const isFlagged = payload[1]?.value === 1;
+  const valueItem = payload.find((p) => p.dataKey === 'value');
+  const flaggedItem = payload.find((p) => p.dataKey === 'flagged');
+  const rawPoint = payload[0]?.payload as { value?: number | null; flagged?: number } | undefined;
+  const val = valueItem?.value ?? rawPoint?.value;
+  const isFlagged = (flaggedItem?.value ?? rawPoint?.flagged) === 1;
+
+  const formattedVal =
+    typeof val === 'number'
+      ? unit === ''
+        ? Math.round(val).toLocaleString()
+        : val.toFixed(2)
+      : val ?? 'N/A';
 
   return (
     <div className="bg-white border border-slate-200 rounded-2xl shadow-lg px-3 py-2.5 text-xs">
       <p className="font-mono text-slate-500 mb-1 text-[10px]">Reading {label}</p>
       <p className="font-mono font-bold text-slate-900">
-        {typeof val === 'number' ? val.toFixed(2) : val}
-        {unit ? ` ${unit}` : ''}
+        {formattedVal}
+        {unit && val !== null && val !== undefined ? ` ${unit}` : ''}
       </p>
       {isFlagged && (
         <p className="text-[10px] text-rose-600 font-semibold mt-0.5">⚠ Flagged reading</p>

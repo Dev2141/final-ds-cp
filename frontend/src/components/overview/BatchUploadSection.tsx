@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import {
   Upload,
   FileSpreadsheet,
@@ -14,9 +14,21 @@ import {
   ChevronDown,
   Info,
   SlidersHorizontal,
+  Database,
+  Trash2,
 } from 'lucide-react';
-import { uploadBatchDataset, getBatchTemplateDownloadUrl } from '../../api/client';
-import { BatchUploadResponse, ProcessedBatchAsset } from '../../types/intelligence';
+import {
+  uploadBatchDataset,
+  getBatchTemplateDownloadUrl,
+  getSavedBatchUploads,
+  getSavedBatchUploadDetail,
+  deleteSavedBatchUpload,
+} from '../../api/client';
+import {
+  BatchUploadResponse,
+  ProcessedBatchAsset,
+  SavedBatchUploadSummary,
+} from '../../types/intelligence';
 import { RiskBadge } from '../common/RiskBadge';
 import { UrgencyBadge } from '../common/UrgencyBadge';
 
@@ -37,7 +49,26 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
   const [riskFilter, setRiskFilter] = useState<string>('ALL');
   const [expandedAssetId, setExpandedAssetId] = useState<string | null>(null);
 
+  // Saved batch uploads from PostgreSQL database
+  const [savedUploads, setSavedUploads] = useState<SavedBatchUploadSummary[]>([]);
+  const [savedSource, setSavedSource] = useState<'postgresql' | 'memory'>('postgresql');
+  const [loadingSavedId, setLoadingSavedId] = useState<string | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const refreshSavedUploads = useCallback(async () => {
+    try {
+      const res = await getSavedBatchUploads(15);
+      setSavedUploads(res.uploads || []);
+      setSavedSource(res.source || 'postgresql');
+    } catch {
+      // ignore if backend not ready yet
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshSavedUploads();
+  }, [refreshSavedUploads]);
 
   // Parse row count from file for UI preview
   const inspectFile = async (file: File) => {
@@ -123,6 +154,7 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
+      refreshSavedUploads();
       if (onUploadSuccess) {
         onUploadSuccess();
       }
@@ -130,6 +162,33 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
       setError(err.detail || err.message || 'Failed to process batch dataset. Please verify the CSV format.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleLoadSavedBatch = async (uploadId: string) => {
+    setLoadingSavedId(uploadId);
+    setError(null);
+    try {
+      const res = await getSavedBatchUploadDetail(uploadId);
+      setBatchResult(res);
+      setSearchQuery('');
+      setRiskFilter('ALL');
+    } catch (err: any) {
+      setError(err.detail || err.message || 'Failed to fetch saved batch dataset.');
+    } finally {
+      setLoadingSavedId(null);
+    }
+  };
+
+  const handleDeleteSavedBatch = async (uploadId: string) => {
+    try {
+      await deleteSavedBatchUpload(uploadId);
+      setSavedUploads((prev) => prev.filter((u) => u.upload_id !== uploadId));
+      if (batchResult?.upload_id === uploadId) {
+        setBatchResult(null);
+      }
+    } catch {
+      // ignore
     }
   };
 
@@ -380,6 +439,65 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
         </div>
       )}
 
+      {/* ── SAVED BATCH DATASETS (STORED IN DATABASE) ───────────────────────── */}
+      {!batchResult && savedUploads.length > 0 && (
+        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 flex flex-col gap-3">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Database className="w-4 h-4 text-purple-600" />
+              <span className="text-xs font-bold text-slate-800">
+                Saved Batch Datasets ({savedUploads.length})
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                {savedSource === 'postgresql' ? 'PostgreSQL Synced' : 'Session Store'}
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-400">
+              Click any stored dataset to fetch its scored evaluation without modifying the global map.
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {savedUploads.slice(0, 6).map((u) => (
+              <div
+                key={u.upload_id}
+                className="bg-white rounded-xl border border-slate-200/80 p-3 flex items-center justify-between gap-2 shadow-2xs hover:border-purple-300 transition-all"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900 truncate" title={u.filename}>
+                    {u.filename}
+                  </p>
+                  <p className="text-[10px] font-mono text-slate-500 mt-0.5">
+                    {u.total_assets} nodes · {u.critical_count} crit · {u.high_count} high
+                  </p>
+                  <p className="text-[9px] font-mono text-slate-400 mt-0.5 truncate">
+                    {u.upload_id} · {u.uploaded_at}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={loadingSavedId === u.upload_id}
+                    onClick={() => handleLoadSavedBatch(u.upload_id)}
+                    className="px-2.5 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-[10px] font-bold transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    {loadingSavedId === u.upload_id ? 'Loading…' : 'Fetch'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSavedBatch(u.upload_id)}
+                    title="Delete saved batch record"
+                    className="p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-all cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ── 3. SCORED BATCH RESULTS VIEW ────────────────────────────────────── */}
       {batchResult && (
         <div className="flex flex-col gap-6 animate-page-transition">
@@ -390,13 +508,19 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
                 <CheckCircle2 className="w-4 h-4" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-bold text-slate-900">
                     Evaluated Dataset: {batchResult.filename || 'batch_telemetry.csv'}
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
                     {batchResult.summary.total_assets} Nodes Scored
                   </span>
+                  {batchResult.persisted_to_db && (
+                    <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-bold inline-flex items-center gap-1">
+                      <Database className="w-2.5 h-2.5" />
+                      Stored in DB ({batchResult.upload_id})
+                    </span>
+                  )}
                 </div>
                 <p className="text-[11px] text-slate-500">
                   Scored live with NEXUSNET HistGradientBoosting ML model.

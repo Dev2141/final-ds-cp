@@ -474,8 +474,30 @@ export interface BatchUploadSummary {
 
 export interface BatchUploadResponse {
   success: boolean;
+  upload_id?: string;
+  uploaded_at?: string;
+  persisted_to_db?: boolean;
   filename: string;
   total_assets: number;
   summary: BatchUploadSummary;
   processed_assets: ProcessedBatchAsset[];
+}
+
+export interface SavedBatchUploadSummary {
+  upload_id: string;
+  filename: string;
+  total_assets: number;
+  critical_count: number;
+  high_count: number;
+  medium_count: number;
+  healthy_count: number;
+  avg_probability: number;
+  avg_latency_ms: number;
+  avg_packet_loss_pct: number;
+  uploaded_at: string;
+}
+
+export interface SavedBatchUploadsListResponse {
+  source: 'postgresql' | 'memory';
+  uploads: SavedBatchUploadSummary[];
 }

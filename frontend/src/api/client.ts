@@ -20,6 +20,7 @@ import {
   TelemetryAnalysisPayload,
   TelemetryAnalysisResult,
   BatchUploadResponse,
+  SavedBatchUploadsListResponse,
 } from '../types/intelligence';
 
 const RAW_API_URL =
@@ -244,4 +245,30 @@ export async function uploadBatchDataset(
  */
 export function getBatchTemplateDownloadUrl(): string {
   return `${API_BASE_URL}/api/batch-template`;
+}
+
+/**
+ * GET /api/batch-uploads
+ * Fetches saved batch dataset evaluations stored in PostgreSQL.
+ */
+export async function getSavedBatchUploads(limit = 20): Promise<SavedBatchUploadsListResponse> {
+  return request<SavedBatchUploadsListResponse>(`/api/batch-uploads?limit=${limit}`);
+}
+
+/**
+ * GET /api/batch-uploads/{upload_id}
+ * Fetches the full scored results of a saved batch dataset from PostgreSQL.
+ */
+export async function getSavedBatchUploadDetail(uploadId: string): Promise<BatchUploadResponse> {
+  return request<BatchUploadResponse>(`/api/batch-uploads/${encodeURIComponent(uploadId)}`);
+}
+
+/**
+ * DELETE /api/batch-uploads/{upload_id}
+ * Deletes a saved batch dataset evaluation from PostgreSQL.
+ */
+export async function deleteSavedBatchUpload(uploadId: string): Promise<{ success: boolean; upload_id: string }> {
+  return request<{ success: boolean; upload_id: string }>(`/api/batch-uploads/${encodeURIComponent(uploadId)}`, {
+    method: 'DELETE',
+  });
 }

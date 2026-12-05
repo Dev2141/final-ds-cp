@@ -14,6 +14,7 @@ Strict governance:
 - Serves verified precomputed intelligence data
 """
 
+import re
 import json
 import os
 import math
@@ -96,132 +97,619 @@ def sanitize_db_url(url: Optional[str]) -> Optional[str]:
             return f'{prefix}{user}:{pwd}@{host_part}'
     return url
 
-# Cloud PostgreSQL integration (Supabase / Render)
-DATABASE_URL = sanitize_db_url(os.getenv("DATABASE_URL"))
-if DATABASE_URL:
+
+def build_db_candidates(raw_url: Optional[str]) -> List[str]:
+    """
+    Build connection candidates starting with DATABASE_URL and falling back to
+    Supabase Supavisor IPv4 Session Pooler URLs if the direct db.<ref>.supabase.co
+    IPv6-only hostname fails DNS resolution on IPv4-only hosts like Render.
+    """
+    if not raw_url:
+        return []
+    candidates: List[str] = []
+
+    def with_ssl(dsn: str) -> str:
+        if "supabase." in dsn and "sslmode=" not in dsn:
+            sep = "&" if "?" in dsn else "?"
+            return f"{dsn}{sep}sslmode=require"
+        return dsn
+
+    candidates.append(with_ssl(raw_url))
+
+    try:
+        parsed = urllib.parse.urlparse(raw_url)
+        host = parsed.hostname or ""
+        m = re.match(r"^db\.([a-z0-9]+)\.supabase\.co$", host)
+        if m:
+            project_ref = m.group(1)
+            user = parsed.username or "postgres"
+            pwd = parsed.password or ""
+            dbname = (parsed.path or "/postgres").lstrip("/") or "postgres"
+            pooler_user = user if f".{project_ref}" in user else f"{user}.{project_ref}"
+            env_region = os.getenv("SUPABASE_REGION", "").strip()
+            regions = []
+            for r in [
+                env_region,
+                "ap-northeast-1",
+                "ap-south-1",
+                "ap-southeast-1",
+                "us-east-1",
+                "us-west-1",
+                "eu-west-1",
+                "eu-central-1",
+            ]:
+                if r and r not in regions:
+                    regions.append(r)
+
+            for reg in regions:
+                for shard in ("aws-0", "aws-1"):
+                    pool_host = f"{shard}-{reg}.pooler.supabase.com"
+                    candidates.append(
+                        f"postgresql://{pooler_user}:{pwd}@{pool_host}:5432/{dbname}?sslmode=require"
+                    )
+    except Exception:
+        pass
+
+    return candidates
+
+
+RAW_DATABASE_URL = sanitize_db_url(os.getenv("DATABASE_URL"))
+ACTIVE_DATABASE_URL: Optional[str] = None
+DB_CONNECTION_ERROR: Optional[str] = None
+DB_CONNECTION_HOST: Optional[str] = None
+
+
+def get_db_connection(timeout: int = 4):
+    """Connect to PostgreSQL using cached active DSN or fallback pooler candidates."""
+    global ACTIVE_DATABASE_URL, DB_CONNECTION_ERROR, DB_CONNECTION_HOST
+    if not RAW_DATABASE_URL:
+        return None
     try:
         import psycopg2
-        print(f"[STARTUP] Connecting to cloud PostgreSQL database via DATABASE_URL...")
-        _conn = psycopg2.connect(DATABASE_URL, connect_timeout=3)
-        _col_map = {c.lower(): c for c in [
-            'Asset_ID', 'Timestamp', 'Asset_Type', 'Technology', 'Continent', 'Country', 'City', 'Region',
-            'Latitude', 'Longitude', 'Signal_Strength_dBm', 'Latency_ms', 'Packet_Loss_pct', 'Throughput_Mbps',
-            'Connected_Users', 'Traffic_Load_pct', 'Call_Drop_Rate_pct', 'Resource_Utilization_pct',
-            'Predicted_Probability', 'Risk_Level', 'Confidence_Level', 'Surveillance_Mode_Flag',
-            'Balanced_Mode_Flag', 'Dispatch_Mode_Flag', 'Likely_Issue_Category', 'Recommended_Action_Category',
-            'Recommended_Action', 'Recommended_Urgency', 'Operational_Severity_Score', 'Priority_Score',
-            'Demonstration_Status', 'Explanation_Text', 'Investigation_Checklist'
-        ]}
-        df_db_assets = pd.read_sql("SELECT * FROM assets;", _conn)
-        if not df_db_assets.empty:
-            df_assets_all = df_db_assets.rename(columns=lambda c: _col_map.get(c.lower(), c))
-            print(f"[STARTUP] Loaded {len(df_assets_all)} assets from PostgreSQL.")
-        elif not df_assets_all.empty:
-            print(f"[STARTUP] Cloud database is empty. Auto-seeding {len(df_assets_all)} assets to PostgreSQL...")
-            from psycopg2.extras import execute_batch
-            _cur = _conn.cursor()
-            _asset_sql = """
-            INSERT INTO assets (
-                asset_id, asset_type, continent, country, city, region,
-                latitude, longitude, signal_strength_dbm, latency_ms,
-                packet_loss_pct, throughput_mbps, connected_users,
-                traffic_load_pct, call_drop_rate_pct, resource_utilization_pct, timestamp
-            ) VALUES (
-                %(Asset_ID)s, %(Asset_Type)s, %(Continent)s, %(Country)s, %(City)s, %(Region)s,
-                %(Latitude)s, %(Longitude)s, %(Signal_Strength_dBm)s, %(Latency_ms)s,
-                %(Packet_Loss_pct)s, %(Throughput_Mbps)s, %(Connected_Users)s,
-                %(Traffic_Load_pct)s, %(Call_Drop_Rate_pct)s, %(Resource_Utilization_pct)s, %(Timestamp)s
-            ) ON CONFLICT (asset_id) DO NOTHING;
-            """
-            _recs = df_assets_all.where(pd.notnull(df_assets_all), None).to_dict(orient="records")
-            execute_batch(_cur, _asset_sql, _recs, page_size=1000)
-            _conn.commit()
-            print(f"[STARTUP] Successfully auto-seeded {len(_recs)} assets to PostgreSQL.")
+    except ImportError:
+        DB_CONNECTION_ERROR = "psycopg2 not installed"
+        return None
 
-            if not df_intel.empty:
-                print(f"[STARTUP] Auto-seeding {len(df_intel)} intelligence records to PostgreSQL...")
-                _intel_sql = """
-                INSERT INTO operator_intelligence (
-                    asset_id, timestamp, predicted_probability, risk_level, confidence_level,
-                    surveillance_mode_flag, balanced_mode_flag, dispatch_mode_flag,
-                    likely_issue_category, recommended_action_category, recommended_action,
-                    recommended_urgency, operational_severity_score, priority_score,
-                    demonstration_status, explanation_text, investigation_checklist
-                ) VALUES (
-                    %(Asset_ID)s, %(Timestamp)s, %(Predicted_Probability)s, %(Risk_Level)s, %(Confidence_Level)s,
-                    %(Surveillance_Mode_Flag)s, %(Balanced_Mode_Flag)s, %(Dispatch_Mode_Flag)s,
-                    %(Likely_Issue_Category)s, %(Recommended_Action_Category)s, %(Recommended_Action)s,
-                    %(Recommended_Urgency)s, %(Operational_Severity_Score)s, %(Priority_Score)s,
-                    %(Demonstration_Status)s, %(Explanation_Text)s, %(Investigation_Checklist)s
-                );
-                """
-                _irecs = df_intel.where(pd.notnull(df_intel), None).to_dict(orient="records")
-                execute_batch(_cur, _intel_sql, _irecs, page_size=1000)
-                _conn.commit()
-                print(f"[STARTUP] Successfully auto-seeded {len(_irecs)} intelligence records to PostgreSQL.")
+    if ACTIVE_DATABASE_URL:
+        try:
+            conn = psycopg2.connect(ACTIVE_DATABASE_URL, connect_timeout=timeout)
+            DB_CONNECTION_ERROR = None
+            return conn
+        except Exception:
+            ACTIVE_DATABASE_URL = None
 
-            if not df_history.empty:
-                print(f"[STARTUP] Auto-seeding {len(df_history)} history rows to PostgreSQL...")
-                _hist_sql = """
-                INSERT INTO sample_asset_histories (
-                    asset_id, timestamp, latency_ms, packet_loss_pct, throughput_mbps,
-                    connected_users, resource_utilization_pct, operating_scenario,
-                    scenario_description, incident_id, incident_cause, incident_severity,
-                    incident_active, gt_incident_next_6h, gt_degradation_next_6h, priority_score
-                ) VALUES (
-                    %(Asset_ID)s, %(Timestamp)s, %(Latency_ms)s, %(Packet_Loss_pct)s, %(Throughput_Mbps)s,
-                    %(Connected_Users)s, %(Resource_Utilization_pct)s, %(Operating_Scenario)s,
-                    %(Scenario_Description)s, %(Incident_ID)s, %(Incident_Cause)s, %(Incident_Severity)s,
-                    %(Incident_Active)s, %(GT_Incident_Next_6h)s, %(GT_Degradation_Next_6h)s, %(Priority_Score)s
-                );
-                """
-                _hrecs = df_history.where(pd.notnull(df_history), None).to_dict(orient="records")
-                execute_batch(_cur, _hist_sql, _hrecs, page_size=1000)
-                _conn.commit()
-                print(f"[STARTUP] Successfully auto-seeded history rows to PostgreSQL.")
-            _cur.close()
+    last_err = None
+    for candidate in build_db_candidates(RAW_DATABASE_URL):
+        try:
+            conn = psycopg2.connect(candidate, connect_timeout=timeout)
+            ACTIVE_DATABASE_URL = candidate
+            DB_CONNECTION_ERROR = None
+            try:
+                DB_CONNECTION_HOST = urllib.parse.urlparse(candidate).hostname
+            except Exception:
+                DB_CONNECTION_HOST = "postgresql"
+            return conn
+        except Exception as e:
+            last_err = str(e)
+            continue
 
-        df_db_intel = pd.read_sql("SELECT * FROM operator_intelligence ORDER BY predicted_probability DESC;", _conn)
-        if not df_db_intel.empty:
-            df_intel = df_db_intel.rename(columns=lambda c: _col_map.get(c.lower(), c))
-            print(f"[STARTUP] Loaded {len(df_intel)} intelligence records from PostgreSQL.")
+    DB_CONNECTION_ERROR = last_err
+    return None
 
-        df_db_hist = pd.read_sql("SELECT * FROM sample_asset_histories;", _conn)
-        if not df_db_hist.empty:
-            df_history = df_db_hist.rename(columns=lambda c: _col_map.get(c.lower(), c))
-            print(f"[STARTUP] Loaded {len(df_history)} history rows from PostgreSQL.")
 
-        _conn.close()
-    except Exception as _e:
-        print(f"[STARTUP] PostgreSQL connection note: {_e}. Continuing with local CSV files.")
+def build_geo_lookup_from_df(df_src: pd.DataFrame) -> Dict[str, Dict[str, Any]]:
+    lookup: Dict[str, Dict[str, Any]] = {}
+    if not df_src.empty and "Asset_ID" in df_src.columns:
+        geo_dedup = df_src.drop_duplicates(subset=["Asset_ID"], keep="last")
+        for _, row in geo_dedup.iterrows():
+            lat_val = row.get("Latitude")
+            lng_val = row.get("Longitude")
+            lookup[str(row["Asset_ID"])] = {
+                "latitude": float(lat_val) if pd.notna(lat_val) else None,
+                "longitude": float(lng_val) if pd.notna(lng_val) else None,
+                "city": str(row.get("City") or "NOC Node"),
+                "country": str(row.get("Country") or "Global"),
+                "continent": str(row.get("Continent") or "Global"),
+                "region": str(row.get("Region") or "Global"),
+            }
+    return lookup
 
-# Build high-precision coordinate & location lookup from true asset records
-ASSET_GEO_LOOKUP = {}
-if not df_assets_all.empty and "Asset_ID" in df_assets_all.columns:
-    geo_dedup = df_assets_all.drop_duplicates(subset=["Asset_ID"])
-    for _, row in geo_dedup.iterrows():
-        lat_val = row.get("Latitude")
-        lng_val = row.get("Longitude")
-        ASSET_GEO_LOOKUP[str(row["Asset_ID"])] = {
-            "latitude": float(lat_val) if pd.notna(lat_val) else None,
-            "longitude": float(lng_val) if pd.notna(lng_val) else None,
-            "city": str(row.get("City", "NOC Node")),
-            "country": str(row.get("Country", "Global")),
-            "continent": str(row.get("Continent", "Global")),
-            "region": str(row.get("Region", "Global")),
-        }
-print(f"[STARTUP] Indexed {len(ASSET_GEO_LOOKUP)} high-precision GPS coordinates from asset registry.")
+
+# Build initial coordinate lookup from CSV assets
+ASSET_GEO_LOOKUP = build_geo_lookup_from_df(df_assets_all)
 
 kb_data = {}
 if os.path.exists(KNOWLEDGE_BASE_JSON):
     with open(KNOWLEDGE_BASE_JSON, "r", encoding="utf-8") as f:
         kb_data = json.load(f)
 
-# In-memory action tickets store
-ACTION_TICKETS = []
+# In-memory stores (synced with PostgreSQL when DATABASE_URL is configured)
+ACTION_TICKETS: List[Dict[str, Any]] = []
+PROVISIONED_ASSETS: List[Dict[str, Any]] = []
+SAVED_BATCH_UPLOADS: List[Dict[str, Any]] = []
 
-# In-memory newly provisioned assets store
-PROVISIONED_ASSETS = []
+
+def _format_ts_str(val: Any) -> str:
+    if val is None or (isinstance(val, float) and math.isnan(val)):
+        return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    if isinstance(val, datetime):
+        dt = val.astimezone(timezone.utc) if val.tzinfo else val.replace(tzinfo=timezone.utc)
+        return dt.strftime("%Y-%m-%d %H:%M:%S UTC")
+    s = str(val)
+    if s.endswith("+00:00"):
+        return s[:-6] + " UTC"
+    return s
+
+
+def ensure_db_schema(conn) -> None:
+    """Idempotently ensure all tables & columns exist in PostgreSQL."""
+    ddl_statements = [
+        """CREATE TABLE IF NOT EXISTS assets (
+            asset_id VARCHAR(50) PRIMARY KEY,
+            asset_name VARCHAR(150),
+            asset_type VARCHAR(100),
+            technology VARCHAR(50),
+            continent VARCHAR(100),
+            country VARCHAR(100),
+            city VARCHAR(100),
+            region VARCHAR(50),
+            latitude NUMERIC(10, 6),
+            longitude NUMERIC(10, 6),
+            local_timezone VARCHAR(50) DEFAULT 'UTC',
+            connected_user_capacity INT DEFAULT 5000,
+            criticality_level VARCHAR(50) DEFAULT 'Medium',
+            criticality_weight NUMERIC(5, 2) DEFAULT 1.0,
+            has_telemetry BOOLEAN DEFAULT TRUE,
+            is_provisioned BOOLEAN DEFAULT FALSE,
+            signal_strength_dbm NUMERIC(8, 2),
+            latency_ms NUMERIC(8, 2),
+            packet_loss_pct NUMERIC(6, 2),
+            throughput_mbps NUMERIC(10, 2),
+            connected_users INT,
+            traffic_load_pct NUMERIC(6, 2),
+            call_drop_rate_pct NUMERIC(6, 2),
+            resource_utilization_pct NUMERIC(6, 2),
+            timestamp TIMESTAMPTZ DEFAULT NOW(),
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        );""",
+        """ALTER TABLE assets
+            ADD COLUMN IF NOT EXISTS asset_name VARCHAR(150),
+            ADD COLUMN IF NOT EXISTS technology VARCHAR(50),
+            ADD COLUMN IF NOT EXISTS local_timezone VARCHAR(50) DEFAULT 'UTC',
+            ADD COLUMN IF NOT EXISTS connected_user_capacity INT DEFAULT 5000,
+            ADD COLUMN IF NOT EXISTS criticality_level VARCHAR(50) DEFAULT 'Medium',
+            ADD COLUMN IF NOT EXISTS criticality_weight NUMERIC(5, 2) DEFAULT 1.0,
+            ADD COLUMN IF NOT EXISTS has_telemetry BOOLEAN DEFAULT TRUE,
+            ADD COLUMN IF NOT EXISTS is_provisioned BOOLEAN DEFAULT FALSE;""",
+        """CREATE TABLE IF NOT EXISTS operator_intelligence (
+            id SERIAL PRIMARY KEY,
+            asset_id VARCHAR(50) NOT NULL REFERENCES assets(asset_id) ON DELETE CASCADE,
+            timestamp TIMESTAMPTZ DEFAULT NOW(),
+            predicted_probability NUMERIC(6, 4),
+            risk_level VARCHAR(50),
+            confidence_level VARCHAR(50),
+            surveillance_mode_flag BOOLEAN DEFAULT FALSE,
+            balanced_mode_flag BOOLEAN DEFAULT FALSE,
+            dispatch_mode_flag BOOLEAN DEFAULT FALSE,
+            likely_issue_category VARCHAR(100),
+            recommended_action_category VARCHAR(100),
+            recommended_action TEXT,
+            recommended_urgency VARCHAR(50),
+            operational_severity_score NUMERIC(6, 4),
+            priority_score NUMERIC(8, 4),
+            demonstration_status VARCHAR(100),
+            explanation_text TEXT,
+            investigation_checklist TEXT,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        );""",
+        """ALTER TABLE operator_intelligence
+            ADD COLUMN IF NOT EXISTS asset_type VARCHAR(100),
+            ADD COLUMN IF NOT EXISTS technology VARCHAR(50),
+            ADD COLUMN IF NOT EXISTS continent VARCHAR(100),
+            ADD COLUMN IF NOT EXISTS region VARCHAR(50),
+            ADD COLUMN IF NOT EXISTS city VARCHAR(100),
+            ADD COLUMN IF NOT EXISTS country VARCHAR(100),
+            ADD COLUMN IF NOT EXISTS is_network_gateway INT DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS is_local_peak_hour INT DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS signal_strength_dbm NUMERIC(8, 2),
+            ADD COLUMN IF NOT EXISTS latency_ms NUMERIC(8, 2),
+            ADD COLUMN IF NOT EXISTS packet_loss_pct NUMERIC(6, 2),
+            ADD COLUMN IF NOT EXISTS throughput_mbps NUMERIC(10, 2),
+            ADD COLUMN IF NOT EXISTS connected_users INT,
+            ADD COLUMN IF NOT EXISTS traffic_load_pct NUMERIC(6, 2),
+            ADD COLUMN IF NOT EXISTS call_drop_rate_pct NUMERIC(6, 2),
+            ADD COLUMN IF NOT EXISTS resource_utilization_pct NUMERIC(6, 2),
+            ADD COLUMN IF NOT EXISTS latency_ms_delta_1 NUMERIC(8, 2) DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS packet_loss_pct_delta_1 NUMERIC(6, 2) DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS throughput_mbps_delta_1 NUMERIC(10, 2) DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS resource_utilization_pct_delta_1 NUMERIC(6, 2) DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS latency_ms_delta_24h NUMERIC(8, 2) DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS packet_loss_pct_delta_24h NUMERIC(6, 2) DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS throughput_mbps_delta_24h NUMERIC(10, 2) DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS resource_utilization_pct_delta_24h NUMERIC(6, 2) DEFAULT 0;""",
+        """CREATE TABLE IF NOT EXISTS sample_asset_histories (
+            id SERIAL PRIMARY KEY,
+            asset_id VARCHAR(50) NOT NULL,
+            timestamp TIMESTAMPTZ,
+            latency_ms NUMERIC(8, 2),
+            packet_loss_pct NUMERIC(6, 2),
+            throughput_mbps NUMERIC(10, 2),
+            connected_users INT,
+            resource_utilization_pct NUMERIC(6, 2),
+            operating_scenario VARCHAR(100),
+            scenario_description TEXT,
+            incident_id VARCHAR(100),
+            incident_cause VARCHAR(100),
+            incident_severity VARCHAR(50),
+            incident_active BOOLEAN,
+            gt_incident_next_6h BOOLEAN,
+            gt_degradation_next_6h BOOLEAN,
+            priority_score NUMERIC(8, 4),
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        );""",
+        """ALTER TABLE sample_asset_histories
+            ADD COLUMN IF NOT EXISTS signal_strength_dbm NUMERIC(8, 2),
+            ADD COLUMN IF NOT EXISTS traffic_load_pct NUMERIC(6, 2),
+            ADD COLUMN IF NOT EXISTS call_drop_rate_pct NUMERIC(6, 2),
+            ADD COLUMN IF NOT EXISTS reading_index INT,
+            ADD COLUMN IF NOT EXISTS latency_ms_delta_24h NUMERIC(8, 2),
+            ADD COLUMN IF NOT EXISTS predicted_probability NUMERIC(6, 4),
+            ADD COLUMN IF NOT EXISTS is_flagged BOOLEAN DEFAULT FALSE;""",
+        """CREATE TABLE IF NOT EXISTS action_tickets (
+            ticket_id VARCHAR(100) PRIMARY KEY,
+            asset_id VARCHAR(50) NOT NULL,
+            action_type VARCHAR(100) NOT NULL,
+            urgency VARCHAR(50),
+            probability NUMERIC(6, 4),
+            note TEXT,
+            status VARCHAR(50) DEFAULT 'open',
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        );""",
+        """CREATE TABLE IF NOT EXISTS batch_uploads (
+            upload_id VARCHAR(100) PRIMARY KEY,
+            filename VARCHAR(255) NOT NULL,
+            total_assets INT NOT NULL,
+            critical_count INT DEFAULT 0,
+            high_count INT DEFAULT 0,
+            medium_count INT DEFAULT 0,
+            healthy_count INT DEFAULT 0,
+            avg_probability NUMERIC(6, 4),
+            avg_latency_ms NUMERIC(8, 2),
+            avg_packet_loss_pct NUMERIC(6, 2),
+            summary_json JSONB,
+            results_json JSONB,
+            uploaded_at TIMESTAMPTZ DEFAULT NOW()
+        );""",
+        """ALTER TABLE batch_uploads
+            ADD COLUMN IF NOT EXISTS summary_json JSONB,
+            ADD COLUMN IF NOT EXISTS results_json JSONB;""",
+    ]
+    cur = conn.cursor()
+    for stmt in ddl_statements:
+        cur.execute(stmt)
+    conn.commit()
+    cur.close()
+
+
+def sync_and_seed_database():
+    """Connect to Supabase/PostgreSQL, seed empty tables, and load persistent state."""
+    global df_intel, df_assets_all, df_history, ASSET_GEO_LOOKUP, PROVISIONED_ASSETS, ACTION_TICKETS, SAVED_BATCH_UPLOADS
+    if not RAW_DATABASE_URL:
+        return
+
+    _conn = get_db_connection(timeout=5)
+    if _conn is None:
+        print(f"[STARTUP] PostgreSQL connection note: {DB_CONNECTION_ERROR}. Continuing with local CSV files.")
+        return
+
+    try:
+        print(f"[STARTUP] Connected to cloud PostgreSQL ({DB_CONNECTION_HOST}).")
+        ensure_db_schema(_conn)
+        from psycopg2.extras import execute_batch
+
+        _col_map = {c.lower(): c for c in [
+            'Asset_ID', 'Asset_Name', 'Timestamp', 'Asset_Type', 'Technology', 'Continent', 'Country', 'City', 'Region',
+            'Latitude', 'Longitude', 'Local_Timezone', 'Connected_User_Capacity', 'Criticality_Level', 'Criticality_Weight',
+            'Has_Telemetry', 'Is_Provisioned', 'Is_Network_Gateway', 'Is_Local_Peak_Hour',
+            'Signal_Strength_dBm', 'Latency_ms', 'Packet_Loss_pct', 'Throughput_Mbps',
+            'Connected_Users', 'Traffic_Load_pct', 'Call_Drop_Rate_pct', 'Resource_Utilization_pct',
+            'Latency_ms_delta_1', 'Packet_Loss_pct_delta_1', 'Throughput_Mbps_delta_1', 'Resource_Utilization_pct_delta_1',
+            'Latency_ms_delta_24h', 'Packet_Loss_pct_delta_24h', 'Throughput_Mbps_delta_24h', 'Resource_Utilization_pct_delta_24h',
+            'Predicted_Probability', 'Risk_Level', 'Confidence_Level', 'Surveillance_Mode_Flag',
+            'Balanced_Mode_Flag', 'Dispatch_Mode_Flag', 'Likely_Issue_Category', 'Recommended_Action_Category',
+            'Recommended_Action', 'Recommended_Urgency', 'Operational_Severity_Score', 'Priority_Score',
+            'Demonstration_Status', 'Explanation_Text', 'Investigation_Checklist',
+            'Operating_Scenario', 'Scenario_Description', 'Incident_ID', 'Incident_Cause', 'Incident_Severity',
+            'Incident_Active', 'GT_Incident_Next_6h', 'GT_Degradation_Next_6h',
+            'Reading_Index', 'Is_Flagged'
+        ]}
+
+        _cur = _conn.cursor()
+
+        # 1. Seed `assets` if empty (deduplicated to 500 unique assets)
+        _cur.execute("SELECT COUNT(*) FROM assets;")
+        assets_count = _cur.fetchone()[0]
+        if assets_count == 0 and not df_assets_all.empty:
+            print(f"[STARTUP] Seeding unique master assets to PostgreSQL...")
+            tech_map = {}
+            if not df_intel.empty and "Asset_ID" in df_intel.columns and "Technology" in df_intel.columns:
+                tech_map = df_intel.drop_duplicates("Asset_ID").set_index("Asset_ID")["Technology"].to_dict()
+
+            df_assets_seed = df_assets_all.drop_duplicates(subset=["Asset_ID"], keep="last").copy()
+            df_assets_seed["Technology"] = df_assets_seed["Asset_ID"].map(tech_map).fillna("5G NR")
+            df_assets_seed["Asset_Name"] = df_assets_seed.apply(
+                lambda r: f"{r.get('City', 'NOC')} {r.get('Asset_Type', 'Asset')}", axis=1
+            )
+            df_assets_seed = df_assets_seed.where(pd.notnull(df_assets_seed), None)
+            _asset_sql = """
+            INSERT INTO assets (
+                asset_id, asset_name, asset_type, technology, continent, country, city, region,
+                latitude, longitude, has_telemetry, is_provisioned, signal_strength_dbm, latency_ms,
+                packet_loss_pct, throughput_mbps, connected_users,
+                traffic_load_pct, call_drop_rate_pct, resource_utilization_pct, timestamp
+            ) VALUES (
+                %(Asset_ID)s, %(Asset_Name)s, %(Asset_Type)s, %(Technology)s, %(Continent)s, %(Country)s, %(City)s, %(Region)s,
+                %(Latitude)s, %(Longitude)s, TRUE, FALSE, %(Signal_Strength_dBm)s, %(Latency_ms)s,
+                %(Packet_Loss_pct)s, %(Throughput_Mbps)s, %(Connected_Users)s,
+                %(Traffic_Load_pct)s, %(Call_Drop_Rate_pct)s, %(Resource_Utilization_pct)s, %(Timestamp)s
+            ) ON CONFLICT (asset_id) DO NOTHING;
+            """
+            _recs = df_assets_seed.to_dict(orient="records")
+            execute_batch(_cur, _asset_sql, _recs, page_size=500)
+            _conn.commit()
+            print(f"[STARTUP] Seeded {len(_recs)} unique master assets to PostgreSQL.")
+
+        # 2. Seed `operator_intelligence` if empty (or repair if incomplete legacy rows)
+        _cur.execute("SELECT COUNT(*) FROM operator_intelligence;")
+        intel_count = _cur.fetchone()[0]
+        if intel_count == 0 and not df_intel.empty:
+            print(f"[STARTUP] Seeding {len(df_intel)} intelligence records to PostgreSQL...")
+            df_intel_seed = df_intel.copy()
+            df_intel_seed["City"] = df_intel_seed["Asset_ID"].map(
+                lambda aid: ASSET_GEO_LOOKUP.get(str(aid), {}).get("city", "NOC Node")
+            )
+            df_intel_seed["Country"] = df_intel_seed["Asset_ID"].map(
+                lambda aid: ASSET_GEO_LOOKUP.get(str(aid), {}).get("country", "Network")
+            )
+            for flag_col in ["Surveillance_Mode_Flag", "Balanced_Mode_Flag", "Dispatch_Mode_Flag"]:
+                if flag_col in df_intel_seed.columns:
+                    df_intel_seed[flag_col] = df_intel_seed[flag_col].astype(bool)
+            df_intel_seed = df_intel_seed.where(pd.notnull(df_intel_seed), None)
+            _intel_sql = """
+            INSERT INTO operator_intelligence (
+                asset_id, timestamp, asset_type, technology, continent, region, city, country,
+                is_network_gateway, is_local_peak_hour,
+                signal_strength_dbm, latency_ms, packet_loss_pct, throughput_mbps,
+                connected_users, traffic_load_pct, call_drop_rate_pct, resource_utilization_pct,
+                latency_ms_delta_1, packet_loss_pct_delta_1, throughput_mbps_delta_1, resource_utilization_pct_delta_1,
+                latency_ms_delta_24h, packet_loss_pct_delta_24h, throughput_mbps_delta_24h, resource_utilization_pct_delta_24h,
+                predicted_probability, risk_level, confidence_level,
+                surveillance_mode_flag, balanced_mode_flag, dispatch_mode_flag,
+                likely_issue_category, recommended_action_category, recommended_action,
+                recommended_urgency, operational_severity_score, priority_score,
+                demonstration_status, explanation_text, investigation_checklist
+            ) VALUES (
+                %(Asset_ID)s, %(Timestamp)s, %(Asset_Type)s, %(Technology)s, %(Continent)s, %(Region)s, %(City)s, %(Country)s,
+                %(Is_Network_Gateway)s, %(Is_Local_Peak_Hour)s,
+                %(Signal_Strength_dBm)s, %(Latency_ms)s, %(Packet_Loss_pct)s, %(Throughput_Mbps)s,
+                %(Connected_Users)s, %(Traffic_Load_pct)s, %(Call_Drop_Rate_pct)s, %(Resource_Utilization_pct)s,
+                %(Latency_ms_delta_1)s, %(Packet_Loss_pct_delta_1)s, %(Throughput_Mbps_delta_1)s, %(Resource_Utilization_pct_delta_1)s,
+                %(Latency_ms_delta_24h)s, %(Packet_Loss_pct_delta_24h)s, %(Throughput_Mbps_delta_24h)s, %(Resource_Utilization_pct_delta_24h)s,
+                %(Predicted_Probability)s, %(Risk_Level)s, %(Confidence_Level)s,
+                %(Surveillance_Mode_Flag)s, %(Balanced_Mode_Flag)s, %(Dispatch_Mode_Flag)s,
+                %(Likely_Issue_Category)s, %(Recommended_Action_Category)s, %(Recommended_Action)s,
+                %(Recommended_Urgency)s, %(Operational_Severity_Score)s, %(Priority_Score)s,
+                %(Demonstration_Status)s, %(Explanation_Text)s, %(Investigation_Checklist)s
+            );
+            """
+            _irecs = df_intel_seed.to_dict(orient="records")
+            execute_batch(_cur, _intel_sql, _irecs, page_size=500)
+            _conn.commit()
+            print(f"[STARTUP] Seeded {len(_irecs)} intelligence records to PostgreSQL.")
+
+        # 3. Seed `sample_asset_histories` if empty
+        _cur.execute("SELECT COUNT(*) FROM sample_asset_histories;")
+        hist_count = _cur.fetchone()[0]
+        if hist_count == 0 and not df_history.empty:
+            print(f"[STARTUP] Seeding {len(df_history)} history rows to PostgreSQL...")
+            df_h_seed = df_history.copy()
+            for bcol in ["Incident_Active", "GT_Incident_Next_6h", "GT_Degradation_Next_6h"]:
+                if bcol in df_h_seed.columns:
+                    df_h_seed[bcol] = df_h_seed[bcol].fillna(False).astype(bool)
+            for opt_col in ["Signal_Strength_dBm", "Traffic_Load_pct", "Call_Drop_Rate_pct", "Priority_Score"]:
+                if opt_col not in df_h_seed.columns:
+                    df_h_seed[opt_col] = None
+            df_h_seed = df_h_seed.where(pd.notnull(df_h_seed), None)
+            _hist_sql = """
+            INSERT INTO sample_asset_histories (
+                asset_id, timestamp, signal_strength_dbm, latency_ms, packet_loss_pct, throughput_mbps,
+                connected_users, traffic_load_pct, call_drop_rate_pct, resource_utilization_pct,
+                operating_scenario, scenario_description, incident_id, incident_cause, incident_severity,
+                incident_active, gt_incident_next_6h, gt_degradation_next_6h, priority_score
+            ) VALUES (
+                %(Asset_ID)s, %(Timestamp)s, %(Signal_Strength_dBm)s, %(Latency_ms)s, %(Packet_Loss_pct)s, %(Throughput_Mbps)s,
+                %(Connected_Users)s, %(Traffic_Load_pct)s, %(Call_Drop_Rate_pct)s, %(Resource_Utilization_pct)s,
+                %(Operating_Scenario)s, %(Scenario_Description)s, %(Incident_ID)s, %(Incident_Cause)s, %(Incident_Severity)s,
+                %(Incident_Active)s, %(GT_Incident_Next_6h)s, %(GT_Degradation_Next_6h)s, %(Priority_Score)s
+            );
+            """
+            _hrecs = df_h_seed.to_dict(orient="records")
+            execute_batch(_cur, _hist_sql, _hrecs, page_size=500)
+            _conn.commit()
+            print(f"[STARTUP] Seeded {len(_hrecs)} historical telemetry rows to PostgreSQL.")
+
+        _cur.close()
+
+        # 4. Load assets & provisioned assets from PostgreSQL
+        df_db_assets = pd.read_sql("SELECT * FROM assets;", _conn)
+        if not df_db_assets.empty:
+            df_db_assets_mapped = df_db_assets.rename(columns=lambda c: _col_map.get(c.lower(), c))
+            ASSET_GEO_LOOKUP.update(build_geo_lookup_from_df(df_db_assets_mapped))
+
+            # Separate provisioned assets created by operators via UI
+            if "Is_Provisioned" in df_db_assets_mapped.columns:
+                prov_mask = df_db_assets_mapped["Is_Provisioned"] == True
+                df_prov_assets = df_db_assets_mapped[prov_mask]
+            else:
+                df_prov_assets = pd.DataFrame()
+        else:
+            df_prov_assets = pd.DataFrame()
+
+        # 5. Load intelligence records from PostgreSQL (cast Decimal/bool/timestamp safely)
+        df_db_intel = pd.read_sql(
+            "SELECT * FROM operator_intelligence ORDER BY predicted_probability DESC;",
+            _conn,
+        )
+        if not df_db_intel.empty:
+            df_db_intel = df_db_intel.rename(columns=lambda c: _col_map.get(c.lower(), c))
+            # Only swap in DB intelligence if telemetry columns are populated
+            if "Asset_Type" in df_db_intel.columns and df_db_intel["Asset_Type"].notna().any():
+                num_cols = [
+                    "Latitude", "Longitude", "Signal_Strength_dBm", "Latency_ms", "Packet_Loss_pct",
+                    "Throughput_Mbps", "Traffic_Load_pct", "Call_Drop_Rate_pct", "Resource_Utilization_pct",
+                    "Latency_ms_delta_1", "Packet_Loss_pct_delta_1", "Throughput_Mbps_delta_1", "Resource_Utilization_pct_delta_1",
+                    "Latency_ms_delta_24h", "Packet_Loss_pct_delta_24h", "Throughput_Mbps_delta_24h", "Resource_Utilization_pct_delta_24h",
+                    "Predicted_Probability", "Operational_Severity_Score", "Priority_Score",
+                ]
+                for nc in num_cols:
+                    if nc in df_db_intel.columns:
+                        df_db_intel[nc] = pd.to_numeric(df_db_intel[nc], errors="coerce")
+                for ic in ["Connected_Users", "Is_Network_Gateway", "Is_Local_Peak_Hour"]:
+                    if ic in df_db_intel.columns:
+                        df_db_intel[ic] = pd.to_numeric(df_db_intel[ic], errors="coerce").fillna(0).astype(int)
+                for fc in ["Surveillance_Mode_Flag", "Balanced_Mode_Flag", "Dispatch_Mode_Flag"]:
+                    if fc in df_db_intel.columns:
+                        df_db_intel[fc] = df_db_intel[fc].fillna(False).astype(bool).astype(int)
+                if "Timestamp" in df_db_intel.columns:
+                    df_db_intel["Timestamp"] = df_db_intel["Timestamp"].apply(_format_ts_str)
+
+                prov_ids = set(df_prov_assets["Asset_ID"].astype(str)) if not df_prov_assets.empty else set()
+                if prov_ids:
+                    df_intel = df_db_intel[~df_db_intel["Asset_ID"].astype(str).isin(prov_ids)].copy()
+                else:
+                    df_intel = df_db_intel
+                print(f"[STARTUP] Loaded {len(df_intel)} base intelligence records from PostgreSQL.")
+
+        # Reconstruct provisioned assets from DB so newly added assets persist across restarts
+        if not df_prov_assets.empty:
+            db_prov_intel_map = {}
+            if not df_db_intel.empty:
+                for _, r in df_db_intel[df_db_intel["Asset_ID"].astype(str).isin(set(df_prov_assets["Asset_ID"].astype(str)))].iterrows():
+                    db_prov_intel_map[str(r["Asset_ID"])] = r.to_dict()
+
+            PROVISIONED_ASSETS = []
+            for _, ar in df_prov_assets.iterrows():
+                aid = str(ar["Asset_ID"])
+                has_tel = bool(ar.get("Has_Telemetry")) if pd.notna(ar.get("Has_Telemetry")) else False
+                obs = db_prov_intel_map.get(aid)
+                if obs:
+                    obs = {k: (None if pd.isna(v) else v) for k, v in obs.items()}
+                    prob = float(obs.get("Predicted_Probability") or 0.0)
+                    risk = str(obs.get("Risk_Level") or "Low")
+                    urgency = str(obs.get("Recommended_Urgency") or "Low")
+                    prio = float(obs.get("Priority_Score") or 0.0)
+                    tl = float(obs.get("Traffic_Load_pct") or 0.0)
+                    ru = float(obs.get("Resource_Utilization_pct") or 0.0)
+                    pl = float(obs.get("Packet_Loss_pct") or 0.0)
+                    cdr = float(obs.get("Call_Drop_Rate_pct") or 0.0)
+                    stress = round((tl + ru + pl + cdr) / 4.0, 1)
+                    obs["Network_Stress_Index"] = stress
+                    obs["Confidence_Tier"] = obs.get("Confidence_Level", "Medium")
+                    status = risk if prob >= 0.70 else ("Watchlist" if prob >= 0.35 else "Nominal")
+                else:
+                    prob, risk, urgency, prio, stress = None, None, None, None, None
+                    status = "No Telemetry Yet"
+
+                PROVISIONED_ASSETS.append({
+                    "asset_id": aid,
+                    "asset_name": str(ar.get("Asset_Name") or f"{ar.get('City', 'Site')} {ar.get('Asset_Type', 'Asset')}"),
+                    "asset_type": str(ar.get("Asset_Type") or "Macro Cell Tower"),
+                    "technology": str(ar.get("Technology") or "5G NR"),
+                    "continent": str(ar.get("Continent") or "Global"),
+                    "region": str(ar.get("Region") or "Global"),
+                    "city": str(ar.get("City") or "Site"),
+                    "country": str(ar.get("Country") or "Network"),
+                    "latitude": float(ar["Latitude"]) if pd.notna(ar.get("Latitude")) else 20.0,
+                    "longitude": float(ar["Longitude"]) if pd.notna(ar.get("Longitude")) else 10.0,
+                    "local_timezone": str(ar.get("Local_Timezone") or "UTC"),
+                    "connected_user_capacity": int(ar["Connected_User_Capacity"]) if pd.notna(ar.get("Connected_User_Capacity")) else 5000,
+                    "criticality_level": str(ar.get("Criticality_Level") or "Medium"),
+                    "criticality_weight": float(ar["Criticality_Weight"]) if pd.notna(ar.get("Criticality_Weight")) else 1.0,
+                    "has_telemetry": has_tel and (obs is not None),
+                    "status": status,
+                    "predicted_probability": prob,
+                    "risk_level": risk,
+                    "urgency": urgency,
+                    "priority_score": prio,
+                    "likely_issue_category": obs.get("Likely_Issue_Category") if obs else None,
+                    "recommended_action": obs.get("Recommended_Action") if obs else None,
+                    "network_stress_index": stress,
+                    "latest_observation": obs,
+                })
+            print(f"[STARTUP] Restored {len(PROVISIONED_ASSETS)} operator-provisioned assets from PostgreSQL.")
+
+        # 6. Load saved batch uploads metadata from PostgreSQL
+        try:
+            _cur = _conn.cursor()
+            _cur.execute("""
+                SELECT upload_id, filename, total_assets, critical_count, high_count,
+                       medium_count, healthy_count, avg_probability, avg_latency_ms,
+                       avg_packet_loss_pct, uploaded_at
+                FROM batch_uploads
+                ORDER BY uploaded_at DESC
+                LIMIT 50;
+            """)
+            SAVED_BATCH_UPLOADS = []
+            for r in _cur.fetchall():
+                SAVED_BATCH_UPLOADS.append({
+                    "upload_id": r[0],
+                    "filename": r[1],
+                    "total_assets": int(r[2] or 0),
+                    "critical_count": int(r[3] or 0),
+                    "high_count": int(r[4] or 0),
+                    "medium_count": int(r[5] or 0),
+                    "healthy_count": int(r[6] or 0),
+                    "avg_probability": float(r[7] or 0.0),
+                    "avg_latency_ms": float(r[8] or 0.0),
+                    "avg_packet_loss_pct": float(r[9] or 0.0),
+                    "uploaded_at": _format_ts_str(r[10]),
+                })
+            _cur.close()
+        except Exception as _be:
+            print(f"[STARTUP] Batch uploads restore note: {_be}")
+
+        # 7. Load action tickets from PostgreSQL
+        try:
+            _cur = _conn.cursor()
+            _cur.execute("""
+                SELECT ticket_id, asset_id, action_type, urgency, probability, note, status, created_at
+                FROM action_tickets
+                ORDER BY created_at DESC
+                LIMIT 200;
+            """)
+            ACTION_TICKETS = []
+            for r in _cur.fetchall():
+                ACTION_TICKETS.append({
+                    "ticket_id": r[0],
+                    "asset_id": r[1],
+                    "action_type": r[2],
+                    "urgency": r[3],
+                    "probability": float(r[4]) if r[4] is not None else None,
+                    "operator_notes": r[5] or "",
+                    "status": r[6] or "open",
+                    "timestamp": _format_ts_str(r[7]),
+                })
+            _cur.close()
+        except Exception as _ae:
+            print(f"[STARTUP] Action tickets restore note: {_ae}")
+
+        _conn.close()
+    except Exception as _e:
+        print(f"[STARTUP] PostgreSQL sync note: {_e}. Continuing with local CSV files.")
+    print(f"[STARTUP] Indexed {len(ASSET_GEO_LOOKUP)} high-precision GPS coordinates from asset registry.")
+
+
+sync_and_seed_database()
 
 # Load Stage 3 ML model for on-the-fly initial observation evaluation
 MODEL_PATH = resolve_path("improved_hist_gradient_boosting_model.joblib", ["models", "outputs/models", "outputs"])
@@ -236,7 +724,7 @@ try:
 except Exception as e:
     print(f"[STARTUP] Could not load ML model: {e}")
 
-print(f"[STARTUP] Loaded {len(df_intel)} intelligence records, {len(df_work_queue)} work queue rows.")
+print(f"[STARTUP] Ready with {len(df_intel)} intelligence records, {len(PROVISIONED_ASSETS)} provisioned assets, {len(df_work_queue)} work queue rows.")
 
 # -----------------------------------------------------------------------------
 # Helper Functions
@@ -244,6 +732,8 @@ print(f"[STARTUP] Loaded {len(df_intel)} intelligence records, {len(df_work_queu
 def sanitize_val(val):
     if val is None:
         return None
+    if isinstance(val, datetime):
+        return _format_ts_str(val)
     if isinstance(val, (np.floating, float)):
         if math.isnan(val) or math.isinf(val):
             return None
@@ -252,6 +742,12 @@ def sanitize_val(val):
         return int(val)
     if isinstance(val, (np.bool_, bool)):
         return bool(val)
+    try:
+        from decimal import Decimal
+        if isinstance(val, Decimal):
+            return float(val)
+    except Exception:
+        pass
     try:
         if pd.isna(val):
             return None
@@ -276,7 +772,30 @@ MODE_THRESHOLDS = {
 @app.get("/health")
 @app.get("/api/health")
 async def health_check():
-    return {"status": "ok", "service": "NEXUSNET FastAPI Backend", "records_loaded": len(df_intel)}
+    db_connected = False
+    db_tables: Dict[str, int] = {}
+    conn = get_db_connection(timeout=3)
+    if conn is not None:
+        try:
+            db_connected = True
+            cur = conn.cursor()
+            for tbl in ("assets", "operator_intelligence", "sample_asset_histories", "batch_uploads", "action_tickets"):
+                cur.execute(f"SELECT COUNT(*) FROM {tbl};")
+                db_tables[tbl] = int(cur.fetchone()[0])
+            cur.close()
+            conn.close()
+        except Exception as e:
+            db_connected = False
+    return {
+        "status": "ok",
+        "service": "NEXUSNET FastAPI Backend",
+        "records_loaded": len(df_intel),
+        "provisioned_assets": len(PROVISIONED_ASSETS),
+        "database_connected": db_connected,
+        "database_host": DB_CONNECTION_HOST,
+        "database_tables": db_tables,
+        "database_error": None if db_connected else DB_CONNECTION_ERROR,
+    }
 
 
 # 1. GET /api/network/overview
@@ -344,15 +863,21 @@ async def get_work_queue(mode: str = Query("balanced", pattern="^(surveillance|b
         pl = float(row.get("Packet_Loss_pct", 0.0) or 0.0)
         cdr = float(row.get("Call_Drop_Rate_pct", 0.0) or 0.0)
         stress_idx = round((tl + ru + pl + cdr) / 4.0, 1)
+        aid = str(row["Asset_ID"])
+        geo_info = ASSET_GEO_LOOKUP.get(aid, {})
+        row_city = row.get("City")
+        row_country = row.get("Country")
+        city_val = str(row_city) if pd.notna(row_city) and str(row_city) not in ("", "NOC Node") else geo_info.get("city", "NOC Node")
+        country_val = str(row_country) if pd.notna(row_country) and str(row_country) not in ("", "Network") else geo_info.get("country", "Network")
 
         flagged_rows.append({
-            "Asset_ID": row["Asset_ID"],
+            "Asset_ID": aid,
             "Timestamp": str(row.get("Timestamp", datetime.now(timezone.utc).isoformat())),
             "Asset_Type": row["Asset_Type"],
-            "Region": str(row.get("Region", "Global")),
-            "Continent": str(row.get("Continent", "Global")),
-            "City": str(row.get("City", "NOC Node")),
-            "Country": str(row.get("Country", "Network")),
+            "Region": str(row.get("Region", geo_info.get("region", "Global"))),
+            "Continent": str(row.get("Continent", geo_info.get("continent", "Global"))),
+            "City": city_val,
+            "Country": country_val,
             "Connected_Users": int(row.get("Connected_Users", 0)),
             "Predicted_Probability": float(row["Predicted_Probability"]),
             "Risk_Level": str(row.get("Risk_Level", "Medium")),
@@ -511,30 +1036,36 @@ async def get_asset_history(
     asset_id: str = FastAPIPath(..., description="Asset ID"),
     timestamp: Optional[str] = Query(None, description="Optional observation timestamp")
 ):
-    # If sample_asset_histories.csv has data for this asset
+    def _num(val, default):
+        v = sanitize_val(val)
+        return float(v) if v is not None else default
+
+    # If sample_asset_histories.csv / DB has data for this asset
     if not df_history.empty and "Asset_ID" in df_history.columns:
         match = df_history[df_history["Asset_ID"] == asset_id]
         if not match.empty:
             points = []
             for _, r in match.iterrows():
+                ri_val = sanitize_val(r.get("Reading_Index"))
+                cu_val = sanitize_val(r.get("Connected_Users"))
                 points.append({
-                    "timestamp": str(r.get("Timestamp", "")),
-                    "reading_index": int(r.get("Reading_Index", len(points) + 1)),
+                    "timestamp": _format_ts_str(r.get("Timestamp")),
+                    "reading_index": int(ri_val) if ri_val is not None else (len(points) + 1),
                     "signal_strength_dbm": sanitize_val(r.get("Signal_Strength_dBm")),
-                    "latency_ms": float(r.get("Latency_ms", 40.0)),
-                    "packet_loss_pct": float(r.get("Packet_Loss_pct", 0.5)),
-                    "throughput_mbps": float(r.get("Throughput_Mbps", 500.0)),
-                    "connected_users": int(r.get("Connected_Users", 2000)),
-                    "traffic_load_pct": float(r.get("Traffic_Load_pct", 50.0)),
-                    "call_drop_rate_pct": float(r.get("Call_Drop_Rate_pct", 0.5)),
-                    "resource_utilization_pct": float(r.get("Resource_Utilization_pct", 50.0)),
+                    "latency_ms": _num(r.get("Latency_ms"), 40.0),
+                    "packet_loss_pct": _num(r.get("Packet_Loss_pct"), 0.5),
+                    "throughput_mbps": _num(r.get("Throughput_Mbps"), 500.0),
+                    "connected_users": int(cu_val) if cu_val is not None else 2000,
+                    "traffic_load_pct": _num(r.get("Traffic_Load_pct"), 50.0),
+                    "call_drop_rate_pct": _num(r.get("Call_Drop_Rate_pct"), 0.5),
+                    "resource_utilization_pct": _num(r.get("Resource_Utilization_pct"), 50.0),
                     "latency_delta_24h": sanitize_val(r.get("Latency_ms_delta_24h")),
                     "predicted_probability": sanitize_val(r.get("Predicted_Probability")),
-                    "is_flagged": bool(r.get("Is_Flagged", False))
+                    "is_flagged": bool(sanitize_val(r.get("Is_Flagged")) or False)
                 })
             return {"asset_id": asset_id, "readings_count": len(points), "history": points}
 
-    # If no stored history, generate a synthetic 28-reading telemetry sequence matching latest observation
+    # Generate a 28-reading telemetry sequence anchored on the target observation (including provisioned assets)
     base_match = df_intel[df_intel["Asset_ID"] == asset_id]
     latest = None
     if not base_match.empty:
@@ -543,15 +1074,22 @@ async def get_asset_history(
             latest = ts_m.iloc[0] if not ts_m.empty else base_match.sort_values(by=["Predicted_Probability", "Priority_Score"], ascending=[False, False]).iloc[0]
         else:
             latest = base_match.sort_values(by=["Predicted_Probability", "Priority_Score"], ascending=[False, False]).iloc[0]
+    else:
+        for p in PROVISIONED_ASSETS:
+            if p["asset_id"] == asset_id and p.get("latest_observation"):
+                latest = p["latest_observation"]
+                break
 
-    base_lat = float(latest["Latency_ms"]) if latest is not None else 45.0
-    base_loss = float(latest["Packet_Loss_pct"]) if latest is not None else 0.8
-    base_tp = float(latest["Throughput_Mbps"]) if latest is not None else 500.0
-    base_util = float(latest["Resource_Utilization_pct"]) if latest is not None else 55.0
-    base_load = float(latest["Traffic_Load_pct"]) if latest is not None else 60.0
-    base_users = int(latest["Connected_Users"]) if latest is not None else 2500
-    base_cdr = float(latest["Call_Drop_Rate_pct"]) if latest is not None else 0.4
-    prob = float(latest["Predicted_Probability"]) if latest is not None else 0.25
+    base_lat = _num(latest.get("Latency_ms") if latest is not None else None, 45.0)
+    base_loss = _num(latest.get("Packet_Loss_pct") if latest is not None else None, 0.8)
+    base_tp = _num(latest.get("Throughput_Mbps") if latest is not None else None, 500.0)
+    base_util = _num(latest.get("Resource_Utilization_pct") if latest is not None else None, 55.0)
+    base_load = _num(latest.get("Traffic_Load_pct") if latest is not None else None, 60.0)
+    base_users_raw = sanitize_val(latest.get("Connected_Users") if latest is not None else None)
+    base_users = int(base_users_raw) if base_users_raw is not None else 2500
+    base_cdr = _num(latest.get("Call_Drop_Rate_pct") if latest is not None else None, 0.4)
+    prob = _num(latest.get("Predicted_Probability") if latest is not None else None, 0.25)
+    is_gw = (latest.get("Is_Network_Gateway") == 1 or latest.get("Asset_Type") == "Network Gateway") if latest is not None else False
 
     points = []
     np.random.seed(abs(hash(asset_id)) % (2**31))
@@ -560,7 +1098,7 @@ async def get_asset_history(
         points.append({
             "timestamp": f"2026-11-13T{i:02d}:00:00Z",
             "reading_index": i,
-            "signal_strength_dbm": None if latest is not None and latest.get("Is_Network_Gateway") == 1 else -75.0 - np.random.uniform(0, 10),
+            "signal_strength_dbm": None if is_gw else -75.0 - np.random.uniform(0, 10),
             "latency_ms": round(max(10.0, base_lat - (28 - i) * drift * 1.5 + np.random.normal(0, 3)), 1),
             "packet_loss_pct": round(max(0.0, base_loss - (28 - i) * drift * 0.1 + np.random.normal(0, 0.2)), 2),
             "throughput_mbps": round(max(50.0, base_tp + (28 - i) * 5 + np.random.normal(0, 20)), 1),
@@ -1048,9 +1586,146 @@ async def create_asset(payload: CreateAssetBody):
         sig_quality = round(min(100.0, max(0.0, ((sig + 105.0) / 50.0) * 100.0)), 1)
         stress_idx = round((load + util + loss + cdr) / 4.0, 1)
 
+def persist_provisioned_asset_to_db(asset_data: Dict[str, Any], obs: Optional[Dict[str, Any]]) -> bool:
+    """Persist a newly provisioned asset (and optional initial telemetry) to PostgreSQL."""
+    conn = get_db_connection(timeout=4)
+    if conn is None:
+        return False
+    try:
+        cur = conn.cursor()
+        now_ts = datetime.now(timezone.utc)
+        cur.execute(
+            """
+            INSERT INTO assets (
+                asset_id, asset_name, asset_type, technology, continent, country, city, region,
+                latitude, longitude, local_timezone, connected_user_capacity,
+                criticality_level, criticality_weight, has_telemetry, is_provisioned,
+                signal_strength_dbm, latency_ms, packet_loss_pct, throughput_mbps,
+                connected_users, traffic_load_pct, call_drop_rate_pct, resource_utilization_pct, timestamp
+            ) VALUES (
+                %s, %s, %s, %s, %s, %s, %s, %s,
+                %s, %s, %s, %s,
+                %s, %s, %s, TRUE,
+                %s, %s, %s, %s,
+                %s, %s, %s, %s, %s
+            ) ON CONFLICT (asset_id) DO UPDATE SET
+                asset_name = EXCLUDED.asset_name,
+                technology = EXCLUDED.technology,
+                has_telemetry = EXCLUDED.has_telemetry,
+                signal_strength_dbm = EXCLUDED.signal_strength_dbm,
+                latency_ms = EXCLUDED.latency_ms,
+                packet_loss_pct = EXCLUDED.packet_loss_pct,
+                throughput_mbps = EXCLUDED.throughput_mbps,
+                connected_users = EXCLUDED.connected_users,
+                traffic_load_pct = EXCLUDED.traffic_load_pct,
+                call_drop_rate_pct = EXCLUDED.call_drop_rate_pct,
+                resource_utilization_pct = EXCLUDED.resource_utilization_pct,
+                timestamp = EXCLUDED.timestamp;
+            """,
+            (
+                asset_data["asset_id"],
+                asset_data.get("asset_name") or f"{asset_data.get('city', 'Site')} {asset_data['asset_type']}",
+                asset_data["asset_type"],
+                asset_data["technology"],
+                asset_data["continent"],
+                asset_data["country"],
+                asset_data["city"],
+                asset_data["region"],
+                float(asset_data["latitude"]),
+                float(asset_data["longitude"]),
+                asset_data.get("local_timezone") or "UTC",
+                int(asset_data.get("connected_user_capacity") or 5000),
+                asset_data.get("criticality_level") or "Medium",
+                float(asset_data.get("criticality_weight") or 1.0),
+                bool(obs is not None),
+                obs.get("Signal_Strength_dBm") if obs else None,
+                obs.get("Latency_ms") if obs else None,
+                obs.get("Packet_Loss_pct") if obs else None,
+                obs.get("Throughput_Mbps") if obs else None,
+                obs.get("Connected_Users") if obs else None,
+                obs.get("Traffic_Load_pct") if obs else None,
+                obs.get("Call_Drop_Rate_pct") if obs else None,
+                obs.get("Resource_Utilization_pct") if obs else None,
+                now_ts,
+            ),
+        )
+        if obs is not None:
+            prob = float(obs["Predicted_Probability"])
+            is_gw = 1 if asset_data["asset_type"] == "Network Gateway" else 0
+            cur.execute(
+                """
+                INSERT INTO operator_intelligence (
+                    asset_id, timestamp, asset_type, technology, continent, region, city, country,
+                    is_network_gateway, is_local_peak_hour,
+                    signal_strength_dbm, latency_ms, packet_loss_pct, throughput_mbps,
+                    connected_users, traffic_load_pct, call_drop_rate_pct, resource_utilization_pct,
+                    latency_ms_delta_1, packet_loss_pct_delta_1, throughput_mbps_delta_1, resource_utilization_pct_delta_1,
+                    latency_ms_delta_24h, packet_loss_pct_delta_24h, throughput_mbps_delta_24h, resource_utilization_pct_delta_24h,
+                    predicted_probability, risk_level, confidence_level,
+                    surveillance_mode_flag, balanced_mode_flag, dispatch_mode_flag,
+                    likely_issue_category, recommended_action_category, recommended_action,
+                    recommended_urgency, operational_severity_score, priority_score,
+                    demonstration_status, explanation_text, investigation_checklist
+                ) VALUES (
+                    %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, 0,
+                    %s, %s, %s, %s,
+                    %s, %s, %s, %s,
+                    0, 0, 0, 0,
+                    0, 0, 0, 0,
+                    %s, %s, %s,
+                    %s, %s, %s,
+                    %s, %s, %s,
+                    %s, %s, %s,
+                    'Provisioned_Asset', %s, %s
+                );
+                """,
+                (
+                    asset_data["asset_id"],
+                    now_ts,
+                    asset_data["asset_type"],
+                    asset_data["technology"],
+                    asset_data["continent"],
+                    asset_data["region"],
+                    asset_data["city"],
+                    asset_data["country"],
+                    is_gw,
+                    obs["Signal_Strength_dBm"],
+                    obs["Latency_ms"],
+                    obs["Packet_Loss_pct"],
+                    obs["Throughput_Mbps"],
+                    obs["Connected_Users"],
+                    obs["Traffic_Load_pct"],
+                    obs["Call_Drop_Rate_pct"],
+                    obs["Resource_Utilization_pct"],
+                    prob,
+                    obs["Risk_Level"],
+                    obs.get("Confidence_Level", "Medium"),
+                    bool(prob >= 0.35),
+                    bool(prob >= 0.50),
+                    bool(prob >= 0.55),
+                    obs["Likely_Issue_Category"],
+                    obs["Recommended_Action_Category"],
+                    obs["Recommended_Action"],
+                    obs["Recommended_Urgency"],
+                    obs["Operational_Severity_Score"],
+                    obs["Priority_Score"],
+                    obs["Explanation_Text"],
+                    obs["Investigation_Checklist"],
+                ),
+            )
+        conn.commit()
+        cur.close()
+        conn.close()
+        return True
+    except Exception as e:
+        print(f"[CREATE-ASSET] DB persist note: {e}")
+        return False
+
+
         latest_obs = {
             "Asset_ID": aid,
-            "Timestamp": datetime.now(timezone.utc).isoformat(),
+            "Timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
             "Asset_Type": payload.asset_type,
             "Technology": payload.technology,
             "Continent": payload.continent,
@@ -1059,6 +1734,7 @@ async def create_asset(payload: CreateAssetBody):
             "Country": payload.country,
             "Latitude": float(payload.latitude),
             "Longitude": float(payload.longitude),
+            "Is_Network_Gateway": 1 if payload.asset_type == "Network Gateway" else 0,
             "Connected_Users": users,
             "Signal_Strength_dBm": sig,
             "Latency_ms": lat,
@@ -1067,9 +1743,21 @@ async def create_asset(payload: CreateAssetBody):
             "Traffic_Load_pct": load,
             "Call_Drop_Rate_pct": cdr,
             "Resource_Utilization_pct": util,
+            "Latency_ms_delta_1": 0.0,
+            "Packet_Loss_pct_delta_1": 0.0,
+            "Throughput_Mbps_delta_1": 0.0,
+            "Resource_Utilization_pct_delta_1": 0.0,
+            "Latency_ms_delta_24h": 0.0,
+            "Packet_Loss_pct_delta_24h": 0.0,
+            "Throughput_Mbps_delta_24h": 0.0,
+            "Resource_Utilization_pct_delta_24h": 0.0,
             "Predicted_Probability": prob,
             "Risk_Level": risk,
+            "Confidence_Level": confidence_tier,
             "Confidence_Tier": confidence_tier,
+            "Surveillance_Mode_Flag": 1 if prob >= 0.35 else 0,
+            "Balanced_Mode_Flag": 1 if prob >= 0.50 else 0,
+            "Dispatch_Mode_Flag": 1 if prob >= 0.55 else 0,
             "Operational_Severity_Score": op_sev,
             "Priority_Score": priority_score,
             "Likely_Issue_Category": issue,
@@ -1104,7 +1792,16 @@ async def create_asset(payload: CreateAssetBody):
         new_asset["network_stress_index"] = stress_idx
         new_asset["latest_observation"] = latest_obs
 
+        ASSET_GEO_LOOKUP[aid] = {
+            "latitude": float(payload.latitude),
+            "longitude": float(payload.longitude),
+            "city": payload.city,
+            "country": payload.country,
+            "continent": payload.continent,
+            "region": payload.region,
+        }
         PROVISIONED_ASSETS.append(new_asset)
+        persist_provisioned_asset_to_db(new_asset, latest_obs)
 
         return {
             "status": "success",
@@ -1135,7 +1832,16 @@ async def create_asset(payload: CreateAssetBody):
     new_asset["urgency"] = None
     new_asset["priority_score"] = None
     new_asset["network_stress_index"] = None
+    ASSET_GEO_LOOKUP[aid] = {
+        "latitude": float(payload.latitude),
+        "longitude": float(payload.longitude),
+        "city": payload.city,
+        "country": payload.country,
+        "continent": payload.continent,
+        "region": payload.region,
+    }
     PROVISIONED_ASSETS.append(new_asset)
+    persist_provisioned_asset_to_db(new_asset, None)
 
     return {
         "status": "success",
@@ -1151,7 +1857,7 @@ async def create_asset(payload: CreateAssetBody):
     }
 
 
-# 8. POST /api/assets/{asset_id}/actions
+# 8. POST /api/assets/{asset_id}/actions & GET /api/assets/{asset_id}/actions
 class AssetActionBody(BaseModel):
     action_type: str
     operator_notes: str
@@ -1161,27 +1867,28 @@ class AssetActionBody(BaseModel):
 @app.post("/api/assets/{asset_id}/actions")
 async def record_asset_action(asset_id: str, payload: AssetActionBody):
     ticket_id = f"TICK-{uuid.uuid4().hex[:8].upper()}"
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     record = {
         "ticket_id": ticket_id,
         "asset_id": asset_id,
         "action_type": payload.action_type,
         "operator_notes": payload.operator_notes,
         "assigned_team": payload.assigned_team or "NOC Triage Operations",
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "urgency": payload.priority_override,
+        "timestamp": now_iso,
         "status": "success",
         "message": f"Operator action '{payload.action_type}' recorded successfully."
     }
-    ACTION_TICKETS.append(record)
+    ACTION_TICKETS.insert(0, record)
 
-    if DATABASE_URL:
+    _conn = get_db_connection(timeout=4)
+    if _conn is not None:
         try:
-            import psycopg2
-            _conn = psycopg2.connect(DATABASE_URL)
             _cur = _conn.cursor()
             _cur.execute(
-                """INSERT INTO action_tickets (ticket_id, asset_id, action_type, note, status)
-                   VALUES (%s, %s, %s, %s, %s);""",
-                (ticket_id, asset_id, payload.action_type, payload.operator_notes, "open")
+                """INSERT INTO action_tickets (ticket_id, asset_id, action_type, urgency, note, status)
+                   VALUES (%s, %s, %s, %s, %s, %s);""",
+                (ticket_id, asset_id, payload.action_type, payload.priority_override, payload.operator_notes, "open")
             )
             _conn.commit()
             _cur.close()
@@ -1190,6 +1897,46 @@ async def record_asset_action(asset_id: str, payload: AssetActionBody):
             print(f"[ACTION] DB ticket note: {_e}")
 
     return record
+
+
+@app.get("/api/assets/{asset_id}/actions")
+async def get_asset_actions(asset_id: str):
+    _conn = get_db_connection(timeout=4)
+    if _conn is not None:
+        try:
+            _cur = _conn.cursor()
+            _cur.execute(
+                """SELECT ticket_id, asset_id, action_type, urgency, note, status, created_at
+                   FROM action_tickets
+                   WHERE asset_id = %s
+                   ORDER BY created_at DESC;""",
+                (asset_id,)
+            )
+            rows = _cur.fetchall()
+            _cur.close()
+            _conn.close()
+            return {
+                "asset_id": asset_id,
+                "tickets": [
+                    {
+                        "ticket_id": r[0],
+                        "asset_id": r[1],
+                        "action_type": r[2],
+                        "urgency": r[3],
+                        "operator_notes": r[4] or "",
+                        "status": r[5] or "open",
+                        "timestamp": _format_ts_str(r[6]),
+                    }
+                    for r in rows
+                ],
+            }
+        except Exception as _e:
+            print(f"[ACTION] DB fetch note: {_e}")
+
+    return {
+        "asset_id": asset_id,
+        "tickets": [t for t in ACTION_TICKETS if t.get("asset_id") == asset_id],
+    }
 
 
 # 10. POST /api/analyze-telemetry
@@ -1638,22 +2385,222 @@ async def batch_upload_endpoint(
     elif upload_attempted:
         display_filename = "uploaded_batch_telemetry.csv"
 
-    return {
-        "success": True,
-        "filename": display_filename,
+    summary_obj = {
         "total_assets": total,
-        "summary": {
+        "critical": critical_cnt,
+        "high": high_cnt,
+        "medium": medium_cnt,
+        "healthy": healthy_cnt,
+        "avg_probability": avg_prob,
+        "avg_latency_ms": avg_latency,
+        "avg_packet_loss_pct": avg_loss,
+    }
+
+    upload_id = f"UPL-{uuid.uuid4().hex[:8].upper()}"
+    uploaded_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    persisted_to_db = False
+
+    # Store batch upload audit & scored results in PostgreSQL `batch_uploads` ONLY
+    # (never touches `assets` or `ASSET_GEO_LOOKUP`, keeping the global map clean).
+    _conn = get_db_connection(timeout=5)
+    if _conn is not None:
+        try:
+            _cur = _conn.cursor()
+            _cur.execute(
+                """INSERT INTO batch_uploads (
+                    upload_id, filename, total_assets, critical_count, high_count,
+                    medium_count, healthy_count, avg_probability, avg_latency_ms,
+                    avg_packet_loss_pct, summary_json, results_json
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb);""",
+                (
+                    upload_id,
+                    display_filename,
+                    total,
+                    critical_cnt,
+                    high_cnt,
+                    medium_cnt,
+                    healthy_cnt,
+                    avg_prob,
+                    avg_latency,
+                    avg_loss,
+                    json.dumps(summary_obj),
+                    json.dumps(processed),
+                ),
+            )
+            _conn.commit()
+            _cur.close()
+            _conn.close()
+            persisted_to_db = True
+        except Exception as _be:
+            print(f"[BATCH-UPLOAD] DB save note: {_be}")
+
+    SAVED_BATCH_UPLOADS.insert(
+        0,
+        {
+            "upload_id": upload_id,
+            "filename": display_filename,
             "total_assets": total,
-            "critical": critical_cnt,
-            "high": high_cnt,
-            "medium": medium_cnt,
-            "healthy": healthy_cnt,
+            "critical_count": critical_cnt,
+            "high_count": high_cnt,
+            "medium_count": medium_cnt,
+            "healthy_count": healthy_cnt,
             "avg_probability": avg_prob,
             "avg_latency_ms": avg_latency,
             "avg_packet_loss_pct": avg_loss,
+            "uploaded_at": uploaded_at,
+            "summary": summary_obj,
+            "processed_assets": processed,
         },
-        "processed_assets": processed
+    )
+    if len(SAVED_BATCH_UPLOADS) > 50:
+        SAVED_BATCH_UPLOADS.pop()
+
+    return {
+        "success": True,
+        "upload_id": upload_id,
+        "uploaded_at": uploaded_at,
+        "persisted_to_db": persisted_to_db,
+        "filename": display_filename,
+        "total_assets": total,
+        "summary": summary_obj,
+        "processed_assets": processed,
     }
+
+
+@app.get("/api/batch-uploads")
+async def list_batch_uploads(limit: int = Query(20, ge=1, le=100)):
+    """Fetch saved batch dataset evaluations stored in PostgreSQL."""
+    _conn = get_db_connection(timeout=4)
+    if _conn is not None:
+        try:
+            _cur = _conn.cursor()
+            _cur.execute(
+                """SELECT upload_id, filename, total_assets, critical_count, high_count,
+                          medium_count, healthy_count, avg_probability, avg_latency_ms,
+                          avg_packet_loss_pct, uploaded_at
+                   FROM batch_uploads
+                   ORDER BY uploaded_at DESC
+                   LIMIT %s;""",
+                (limit,),
+            )
+            rows = _cur.fetchall()
+            _cur.close()
+            _conn.close()
+            return {
+                "source": "postgresql",
+                "uploads": [
+                    {
+                        "upload_id": r[0],
+                        "filename": r[1],
+                        "total_assets": int(r[2] or 0),
+                        "critical_count": int(r[3] or 0),
+                        "high_count": int(r[4] or 0),
+                        "medium_count": int(r[5] or 0),
+                        "healthy_count": int(r[6] or 0),
+                        "avg_probability": float(r[7] or 0.0),
+                        "avg_latency_ms": float(r[8] or 0.0),
+                        "avg_packet_loss_pct": float(r[9] or 0.0),
+                        "uploaded_at": _format_ts_str(r[10]),
+                    }
+                    for r in rows
+                ],
+            }
+        except Exception as _be:
+            print(f"[BATCH-UPLOADS] DB list note: {_be}")
+
+    return {
+        "source": "memory",
+        "uploads": [
+            {k: v for k, v in u.items() if k not in ("summary", "processed_assets")}
+            for u in SAVED_BATCH_UPLOADS[:limit]
+        ],
+    }
+
+
+@app.get("/api/batch-uploads/{upload_id}")
+async def get_batch_upload_detail(upload_id: str):
+    """Fetch full scored results of a saved batch dataset from PostgreSQL."""
+    _conn = get_db_connection(timeout=4)
+    if _conn is not None:
+        try:
+            _cur = _conn.cursor()
+            _cur.execute(
+                """SELECT upload_id, filename, total_assets, critical_count, high_count,
+                          medium_count, healthy_count, avg_probability, avg_latency_ms,
+                          avg_packet_loss_pct, summary_json, results_json, uploaded_at
+                   FROM batch_uploads
+                   WHERE upload_id = %s;""",
+                (upload_id,),
+            )
+            r = _cur.fetchone()
+            _cur.close()
+            _conn.close()
+            if r is not None:
+                summary_obj = r[10] if isinstance(r[10], dict) else (json.loads(r[10]) if r[10] else {
+                    "total_assets": int(r[2] or 0),
+                    "critical": int(r[3] or 0),
+                    "high": int(r[4] or 0),
+                    "medium": int(r[5] or 0),
+                    "healthy": int(r[6] or 0),
+                    "avg_probability": float(r[7] or 0.0),
+                    "avg_latency_ms": float(r[8] or 0.0),
+                    "avg_packet_loss_pct": float(r[9] or 0.0),
+                })
+                processed = r[11] if isinstance(r[11], list) else (json.loads(r[11]) if r[11] else [])
+                return {
+                    "success": True,
+                    "upload_id": r[0],
+                    "filename": r[1],
+                    "total_assets": int(r[2] or 0),
+                    "uploaded_at": _format_ts_str(r[12]),
+                    "persisted_to_db": True,
+                    "summary": summary_obj,
+                    "processed_assets": processed,
+                }
+        except Exception as _be:
+            print(f"[BATCH-UPLOADS] DB fetch note: {_be}")
+
+    for u in SAVED_BATCH_UPLOADS:
+        if u["upload_id"] == upload_id and "processed_assets" in u:
+            return {
+                "success": True,
+                "upload_id": u["upload_id"],
+                "filename": u["filename"],
+                "total_assets": u["total_assets"],
+                "uploaded_at": u["uploaded_at"],
+                "persisted_to_db": False,
+                "summary": u.get("summary") or {
+                    "total_assets": u["total_assets"],
+                    "critical": u["critical_count"],
+                    "high": u["high_count"],
+                    "medium": u["medium_count"],
+                    "healthy": u["healthy_count"],
+                    "avg_probability": u["avg_probability"],
+                    "avg_latency_ms": u["avg_latency_ms"],
+                    "avg_packet_loss_pct": u["avg_packet_loss_pct"],
+                },
+                "processed_assets": u["processed_assets"],
+            }
+
+    raise HTTPException(status_code=404, detail=f"Batch upload {upload_id} not found or has no stored rows.")
+
+
+@app.delete("/api/batch-uploads/{upload_id}")
+async def delete_batch_upload(upload_id: str):
+    """Delete a saved batch dataset evaluation from PostgreSQL."""
+    global SAVED_BATCH_UPLOADS
+    SAVED_BATCH_UPLOADS = [u for u in SAVED_BATCH_UPLOADS if u["upload_id"] != upload_id]
+    _conn = get_db_connection(timeout=4)
+    if _conn is not None:
+        try:
+            _cur = _conn.cursor()
+            _cur.execute("DELETE FROM batch_uploads WHERE upload_id = %s;", (upload_id,))
+            _conn.commit()
+            _cur.close()
+            _conn.close()
+        except Exception as _be:
+            print(f"[BATCH-UPLOADS] DB delete note: {_be}")
+    return {"success": True, "upload_id": upload_id}
 
 
 @app.get("/api/batch-template")
