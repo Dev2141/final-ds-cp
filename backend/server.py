@@ -230,8 +230,11 @@ SAVED_BATCH_UPLOADS: List[Dict[str, Any]] = []
 
 
 def _format_ts_str(val: Any) -> str:
-    if val is None or (isinstance(val, float) and math.isnan(val)):
-        return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    try:
+        if val is None or val is pd.NaT or pd.isna(val):
+            return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    except Exception:
+        pass
     if isinstance(val, datetime):
         dt = val.astimezone(timezone.utc) if val.tzinfo else val.replace(tzinfo=timezone.utc)
         return dt.strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -867,6 +870,7 @@ def sync_and_seed_database():
                         df_db_intel[fc] = df_db_intel[fc].fillna(False).astype(bool).astype(int)
                 if "Timestamp" in df_db_intel.columns:
                     df_db_intel["Timestamp"] = df_db_intel["Timestamp"].apply(_format_ts_str)
+                df_db_intel = df_db_intel.drop(columns=[c for c in ("id", "created_at") if c in df_db_intel.columns])
 
                 prov_ids = set(df_prov_assets["Asset_ID"].astype(str)) if not df_prov_assets.empty else set()
                 if prov_ids:
@@ -1026,8 +1030,13 @@ print(f"[STARTUP] Ready with {len(df_intel)} intelligence records, {len(PROVISIO
 # Helper Functions
 # -----------------------------------------------------------------------------
 def sanitize_val(val):
-    if val is None:
+    if val is None or val is pd.NaT:
         return None
+    try:
+        if pd.isna(val):
+            return None
+    except Exception:
+        pass
     if isinstance(val, datetime):
         return _format_ts_str(val)
     if isinstance(val, (np.floating, float)):
@@ -1042,11 +1051,6 @@ def sanitize_val(val):
         from decimal import Decimal
         if isinstance(val, Decimal):
             return float(val)
-    except Exception:
-        pass
-    try:
-        if pd.isna(val):
-            return None
     except Exception:
         pass
     return val
