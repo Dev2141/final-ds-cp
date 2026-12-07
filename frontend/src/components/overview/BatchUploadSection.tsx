@@ -187,6 +187,9 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
       if (batchResult?.upload_id === uploadId) {
         setBatchResult(null);
       }
+      if (onUploadSuccess) {
+        onUploadSuccess();
+      }
     } catch {
       // ignore
     }
@@ -453,7 +456,7 @@ export const BatchUploadSection: React.FC<BatchUploadSectionProps> = ({ onUpload
               </span>
             </div>
             <span className="text-[11px] text-slate-400">
-              Click any stored dataset to fetch its scored evaluation without modifying the global map.
+              Synced across Overview, Work Queue, Global Map, and Asset Registry.
             </span>
           </div>
 

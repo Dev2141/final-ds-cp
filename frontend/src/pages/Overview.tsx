@@ -65,7 +65,7 @@ export const Overview: React.FC = () => {
             Network <span className="font-serif italic text-purple-700 font-normal">Overview</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1 font-normal">
-            AI-powered degradation-risk intelligence across 500 synthetic network assets.
+            AI-powered degradation-risk intelligence across {data.total_assets.toLocaleString()} synthetic network assets.
           </p>
         </div>
       </div>
@@ -103,7 +103,7 @@ export const Overview: React.FC = () => {
         <OperatingModeSummary alertCounts={data.operating_mode_counts} />
 
         {/* Batch Dataset Evaluation & Triage Results */}
-        <BatchUploadSection />
+        <BatchUploadSection onUploadSuccess={loadOverviewData} />
       </div>
     </div>
   );

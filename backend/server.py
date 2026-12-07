@@ -391,6 +391,291 @@ def ensure_db_schema(conn) -> None:
     cur.close()
 
 
+def ingest_batch_assets_into_fleet(
+    processed: List[Dict[str, Any]],
+    upload_id: str,
+    conn=None,
+) -> None:
+    """
+    Merge evaluated batch telemetry assets into the live fleet (`df_intel`,
+    `df_assets_all`, `ASSET_GEO_LOOKUP`) and persist them to PostgreSQL
+    (`assets` and `operator_intelligence`) so Overview, Work Queue, Map, and
+    Asset Registry all reflect them permanently across restarts.
+    """
+    global df_intel, df_assets_all, ASSET_GEO_LOOKUP
+    if not processed:
+        return
+
+    now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    demo_tag = f"Batch_Ingested:{upload_id}"
+    batch_ids = [str(item["asset_id"]) for item in processed]
+
+    new_intel_rows = []
+    new_asset_rows = []
+    for item in processed:
+        aid = str(item["asset_id"])
+        prob = float(item["predicted_probability"])
+        atype = item["asset_type"]
+        is_gw = 1 if atype == "Network Gateway" else 0
+        d_lat_1 = float(item.get("latency_delta_1", 0.0) or 0.0)
+        d_loss_1 = float(item.get("packet_loss_delta_1", 0.0) or 0.0)
+        d_tp_1 = float(item.get("throughput_delta_1", 0.0) or 0.0)
+        d_util_1 = float(item.get("resource_util_delta_1", 0.0) or 0.0)
+        d_lat_24 = float(item.get("latency_delta_24h", 0.0) or 0.0)
+        d_loss_24 = float(item.get("packet_loss_delta_24h", 0.0) or 0.0)
+        d_tp_24 = float(item.get("throughput_delta_24h", 0.0) or 0.0)
+        d_util_24 = float(item.get("resource_util_delta_24h", 0.0) or 0.0)
+
+        explanation = item.get("explanation_text") or (
+            f"What happened: Latency is {item['latency_ms']} ms, packet loss is {item['packet_loss_pct']}%, "
+            f"and resource utilization is {item['resource_utilization_pct']}%. "
+            f"What changed: 6h latency delta is {d_lat_1:+.1f} ms and 24h baseline delta is {d_lat_24:+.1f} ms. "
+            f"Why may it have happened: Telemetry matches {item['likely_issue_category'].replace('_', ' ')}. "
+            f"Model risk: Predicted degradation probability is {round(prob * 100, 1)}%."
+        )
+        checklist_str = "\n".join(item.get("checklist", [])) if isinstance(item.get("checklist"), list) else str(item.get("checklist", ""))
+        action_cat = (
+            "RF_Optimization" if "Radio" in item["likely_issue_category"]
+            else "Transport_Investigation" if "Backhaul" in item["likely_issue_category"] or "Packet" in item["likely_issue_category"]
+            else "Hardware_Maintenance" if "Hardware" in item["likely_issue_category"]
+            else "Capacity_Investigation" if "Congestion" in item["likely_issue_category"]
+            else "Routine_Surveillance"
+        )
+
+        new_intel_rows.append({
+            "Asset_ID": aid,
+            "Timestamp": item.get("timestamp") or now_utc,
+            "Asset_Type": atype,
+            "Technology": item["technology"],
+            "Continent": item.get("continent", "Global"),
+            "Region": item.get("region", item["city"]),
+            "City": item["city"],
+            "Country": item["country"],
+            "Is_Network_Gateway": is_gw,
+            "Is_Local_Peak_Hour": 0,
+            "Signal_Strength_dBm": item["signal_strength_dbm"],
+            "Latency_ms": item["latency_ms"],
+            "Packet_Loss_pct": item["packet_loss_pct"],
+            "Throughput_Mbps": item["throughput_mbps"],
+            "Connected_Users": item["connected_users"],
+            "Traffic_Load_pct": item["traffic_load_pct"],
+            "Call_Drop_Rate_pct": item["call_drop_rate_pct"],
+            "Resource_Utilization_pct": item["resource_utilization_pct"],
+            "Latency_ms_delta_1": d_lat_1,
+            "Packet_Loss_pct_delta_1": d_loss_1,
+            "Throughput_Mbps_delta_1": d_tp_1,
+            "Resource_Utilization_pct_delta_1": d_util_1,
+            "Latency_ms_delta_24h": d_lat_24,
+            "Packet_Loss_pct_delta_24h": d_loss_24,
+            "Throughput_Mbps_delta_24h": d_tp_24,
+            "Resource_Utilization_pct_delta_24h": d_util_24,
+            "Predicted_Probability": prob,
+            "Risk_Level": item["risk_level"],
+            "Confidence_Level": "High" if prob >= 0.65 or prob <= 0.15 else "Medium",
+            "Surveillance_Mode_Flag": 1 if prob >= 0.35 else 0,
+            "Balanced_Mode_Flag": 1 if prob >= 0.50 else 0,
+            "Dispatch_Mode_Flag": 1 if prob >= 0.55 else 0,
+            "Likely_Issue_Category": item["likely_issue_category"],
+            "Recommended_Action_Category": action_cat,
+            "Recommended_Action": item["recommended_action"],
+            "Recommended_Urgency": item["urgency"],
+            "Operational_Severity_Score": item.get("operational_severity_score", 0.0),
+            "Priority_Score": item["priority_score"],
+            "Demonstration_Status": demo_tag,
+            "Explanation_Text": explanation,
+            "Investigation_Checklist": checklist_str,
+        })
+
+        new_asset_rows.append({
+            "Asset_ID": aid,
+            "Asset_Name": f"{item['city']} {atype}",
+            "Asset_Type": atype,
+            "Technology": item["technology"],
+            "Continent": item.get("continent", "Global"),
+            "Country": item["country"],
+            "City": item["city"],
+            "Region": item.get("region", item["city"]),
+            "Latitude": item["latitude"],
+            "Longitude": item["longitude"],
+            "Signal_Strength_dBm": item["signal_strength_dbm"],
+            "Latency_ms": item["latency_ms"],
+            "Packet_Loss_pct": item["packet_loss_pct"],
+            "Throughput_Mbps": item["throughput_mbps"],
+            "Connected_Users": item["connected_users"],
+            "Traffic_Load_pct": item["traffic_load_pct"],
+            "Call_Drop_Rate_pct": item["call_drop_rate_pct"],
+            "Resource_Utilization_pct": item["resource_utilization_pct"],
+            "Timestamp": item.get("timestamp") or now_utc,
+        })
+
+        ASSET_GEO_LOOKUP[aid] = {
+            "latitude": float(item["latitude"]),
+            "longitude": float(item["longitude"]),
+            "city": item["city"],
+            "country": item["country"],
+            "continent": item.get("continent", "Global"),
+            "region": item.get("region", item["city"]),
+        }
+
+    df_new_intel = pd.DataFrame(new_intel_rows)
+    df_new_assets = pd.DataFrame(new_asset_rows)
+
+    if not df_intel.empty:
+        df_intel = df_intel[~df_intel["Asset_ID"].astype(str).isin(batch_ids)]
+        df_intel = pd.concat([df_new_intel, df_intel], ignore_index=True)
+    else:
+        df_intel = df_new_intel
+    df_intel = df_intel.sort_values(by="Predicted_Probability", ascending=False).reset_index(drop=True)
+
+    if not df_assets_all.empty:
+        df_assets_all = df_assets_all[~df_assets_all["Asset_ID"].astype(str).isin(batch_ids)]
+        df_assets_all = pd.concat([df_new_assets, df_assets_all], ignore_index=True)
+    else:
+        df_assets_all = df_new_assets
+
+    own_conn = False
+    if conn is None:
+        conn = get_db_connection(timeout=5)
+        own_conn = True
+
+    if conn is not None:
+        try:
+            from psycopg2.extras import execute_batch
+            cur = conn.cursor()
+
+            asset_sql = """
+            INSERT INTO assets (
+                asset_id, asset_name, asset_type, technology, continent, country, city, region,
+                latitude, longitude, has_telemetry, is_provisioned, signal_strength_dbm, latency_ms,
+                packet_loss_pct, throughput_mbps, connected_users,
+                traffic_load_pct, call_drop_rate_pct, resource_utilization_pct, timestamp
+            ) VALUES (
+                %(Asset_ID)s, %(Asset_Name)s, %(Asset_Type)s, %(Technology)s, %(Continent)s, %(Country)s, %(City)s, %(Region)s,
+                %(Latitude)s, %(Longitude)s, TRUE, FALSE, %(Signal_Strength_dBm)s, %(Latency_ms)s,
+                %(Packet_Loss_pct)s, %(Throughput_Mbps)s, %(Connected_Users)s,
+                %(Traffic_Load_pct)s, %(Call_Drop_Rate_pct)s, %(Resource_Utilization_pct)s, %(Timestamp)s
+            ) ON CONFLICT (asset_id) DO UPDATE SET
+                asset_name = EXCLUDED.asset_name,
+                asset_type = EXCLUDED.asset_type,
+                technology = EXCLUDED.technology,
+                continent = EXCLUDED.continent,
+                country = EXCLUDED.country,
+                city = EXCLUDED.city,
+                region = EXCLUDED.region,
+                latitude = EXCLUDED.latitude,
+                longitude = EXCLUDED.longitude,
+                has_telemetry = TRUE,
+                signal_strength_dbm = EXCLUDED.signal_strength_dbm,
+                latency_ms = EXCLUDED.latency_ms,
+                packet_loss_pct = EXCLUDED.packet_loss_pct,
+                throughput_mbps = EXCLUDED.throughput_mbps,
+                connected_users = EXCLUDED.connected_users,
+                traffic_load_pct = EXCLUDED.traffic_load_pct,
+                call_drop_rate_pct = EXCLUDED.call_drop_rate_pct,
+                resource_utilization_pct = EXCLUDED.resource_utilization_pct,
+                timestamp = EXCLUDED.timestamp;
+            """
+            execute_batch(cur, asset_sql, df_new_assets.where(pd.notnull(df_new_assets), None).to_dict(orient="records"), page_size=500)
+
+            cur.execute("DELETE FROM operator_intelligence WHERE asset_id = ANY(%s);", (batch_ids,))
+            df_intel_db = df_new_intel.copy()
+            for fc in ("Surveillance_Mode_Flag", "Balanced_Mode_Flag", "Dispatch_Mode_Flag"):
+                df_intel_db[fc] = df_intel_db[fc].astype(bool)
+
+            intel_sql = """
+            INSERT INTO operator_intelligence (
+                asset_id, timestamp, asset_type, technology, continent, region, city, country,
+                is_network_gateway, is_local_peak_hour,
+                signal_strength_dbm, latency_ms, packet_loss_pct, throughput_mbps,
+                connected_users, traffic_load_pct, call_drop_rate_pct, resource_utilization_pct,
+                latency_ms_delta_1, packet_loss_pct_delta_1, throughput_mbps_delta_1, resource_utilization_pct_delta_1,
+                latency_ms_delta_24h, packet_loss_pct_delta_24h, throughput_mbps_delta_24h, resource_utilization_pct_delta_24h,
+                predicted_probability, risk_level, confidence_level,
+                surveillance_mode_flag, balanced_mode_flag, dispatch_mode_flag,
+                likely_issue_category, recommended_action_category, recommended_action,
+                recommended_urgency, operational_severity_score, priority_score,
+                demonstration_status, explanation_text, investigation_checklist
+            ) VALUES (
+                %(Asset_ID)s, %(Timestamp)s, %(Asset_Type)s, %(Technology)s, %(Continent)s, %(Region)s, %(City)s, %(Country)s,
+                %(Is_Network_Gateway)s, %(Is_Local_Peak_Hour)s,
+                %(Signal_Strength_dBm)s, %(Latency_ms)s, %(Packet_Loss_pct)s, %(Throughput_Mbps)s,
+                %(Connected_Users)s, %(Traffic_Load_pct)s, %(Call_Drop_Rate_pct)s, %(Resource_Utilization_pct)s,
+                %(Latency_ms_delta_1)s, %(Packet_Loss_pct_delta_1)s, %(Throughput_Mbps_delta_1)s, %(Resource_Utilization_pct_delta_1)s,
+                %(Latency_ms_delta_24h)s, %(Packet_Loss_pct_delta_24h)s, %(Throughput_Mbps_delta_24h)s, %(Resource_Utilization_pct_delta_24h)s,
+                %(Predicted_Probability)s, %(Risk_Level)s, %(Confidence_Level)s,
+                %(Surveillance_Mode_Flag)s, %(Balanced_Mode_Flag)s, %(Dispatch_Mode_Flag)s,
+                %(Likely_Issue_Category)s, %(Recommended_Action_Category)s, %(Recommended_Action)s,
+                %(Recommended_Urgency)s, %(Operational_Severity_Score)s, %(Priority_Score)s,
+                %(Demonstration_Status)s, %(Explanation_Text)s, %(Investigation_Checklist)s
+            );
+            """
+            execute_batch(cur, intel_sql, df_intel_db.where(pd.notnull(df_intel_db), None).to_dict(orient="records"), page_size=500)
+            conn.commit()
+            cur.close()
+        except Exception as e:
+            print(f"[BATCH-FLEET-SYNC] DB sync note: {e}")
+        finally:
+            if own_conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+
+def remove_batch_assets_from_fleet(upload_id: str, conn=None) -> None:
+    """Remove assets belonging to a deleted batch upload from live fleet and PostgreSQL."""
+    global df_intel, df_assets_all, ASSET_GEO_LOOKUP
+    demo_tag = f"Batch_Ingested:{upload_id}"
+    removed_ids: List[str] = []
+
+    if not df_intel.empty and "Demonstration_Status" in df_intel.columns:
+        mask = df_intel["Demonstration_Status"].astype(str) == demo_tag
+        removed_ids.extend(df_intel.loc[mask, "Asset_ID"].astype(str).tolist())
+        df_intel = df_intel[~mask].reset_index(drop=True)
+
+    own_conn = False
+    if conn is None:
+        conn = get_db_connection(timeout=4)
+        own_conn = True
+
+    if conn is not None:
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT results_json FROM batch_uploads WHERE upload_id = %s;", (upload_id,))
+            row = cur.fetchone()
+            if row and row[0]:
+                res_list = row[0] if isinstance(row[0], list) else json.loads(row[0])
+                for item in res_list:
+                    aid = str(item.get("asset_id", ""))
+                    if aid and not aid.startswith("NEX-") and aid not in removed_ids:
+                        removed_ids.append(aid)
+
+            cur.execute("DELETE FROM operator_intelligence WHERE demonstration_status = %s;", (demo_tag,))
+            if removed_ids:
+                cur.execute(
+                    "DELETE FROM assets WHERE asset_id = ANY(%s) AND is_provisioned = FALSE;",
+                    (removed_ids,),
+                )
+            conn.commit()
+            cur.close()
+        except Exception as e:
+            print(f"[BATCH-FLEET-REMOVE] DB cleanup note: {e}")
+        finally:
+            if own_conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+    if removed_ids:
+        if not df_intel.empty:
+            df_intel = df_intel[~df_intel["Asset_ID"].astype(str).isin(removed_ids)].reset_index(drop=True)
+        if not df_assets_all.empty:
+            df_assets_all = df_assets_all[~df_assets_all["Asset_ID"].astype(str).isin(removed_ids)].reset_index(drop=True)
+        for aid in removed_ids:
+            ASSET_GEO_LOOKUP.pop(aid, None)
+
+
 def sync_and_seed_database():
     """Connect to Supabase/PostgreSQL, seed empty tables, and load persistent state."""
     global df_intel, df_assets_all, df_history, ASSET_GEO_LOOKUP, PROVISIONED_ASSETS, ACTION_TICKETS, SAVED_BATCH_UPLOADS
@@ -648,18 +933,20 @@ def sync_and_seed_database():
                 })
             print(f"[STARTUP] Restored {len(PROVISIONED_ASSETS)} operator-provisioned assets from PostgreSQL.")
 
-        # 6. Load saved batch uploads metadata from PostgreSQL
+        # 6. Load saved batch uploads metadata from PostgreSQL & ensure uploaded batch assets are synced into live fleet
         try:
             _cur = _conn.cursor()
             _cur.execute("""
                 SELECT upload_id, filename, total_assets, critical_count, high_count,
                        medium_count, healthy_count, avg_probability, avg_latency_ms,
-                       avg_packet_loss_pct, uploaded_at
+                       avg_packet_loss_pct, uploaded_at, results_json
                 FROM batch_uploads
                 ORDER BY uploaded_at DESC
                 LIMIT 50;
             """)
             SAVED_BATCH_UPLOADS = []
+            pending_sync_batches = []
+            existing_intel_ids = set(df_intel["Asset_ID"].astype(str)) if not df_intel.empty else set()
             for r in _cur.fetchall():
                 SAVED_BATCH_UPLOADS.append({
                     "upload_id": r[0],
@@ -674,7 +961,16 @@ def sync_and_seed_database():
                     "avg_packet_loss_pct": float(r[9] or 0.0),
                     "uploaded_at": _format_ts_str(r[10]),
                 })
+                if r[1] != "nexusnet_sample_batch_global.csv" and r[11]:
+                    res_items = r[11] if isinstance(r[11], list) else json.loads(r[11])
+                    if any(str(it.get("asset_id", "")) not in existing_intel_ids for it in res_items):
+                        pending_sync_batches.append((r[0], res_items))
             _cur.close()
+
+            # Sync oldest-to-newest so newer uploads take precedence on duplicate IDs
+            for uid_sync, items_sync in reversed(pending_sync_batches):
+                ingest_batch_assets_into_fleet(items_sync, uid_sync, conn=_conn)
+                print(f"[STARTUP] Synced saved batch upload {uid_sync} ({len(items_sync)} assets) into live fleet & map.")
         except Exception as _be:
             print(f"[STARTUP] Batch uploads restore note: {_be}")
 
@@ -2131,6 +2427,31 @@ def evaluate_single_telemetry(row: dict) -> dict:
     util = to_float("Resource_Utilization_pct", 55.0)
     sig = to_float("Signal_Strength_dBm", -75.0)
 
+    # Extract optional 6h / 24h deltas (or compute from _6h_ago / _24h_ago columns when supplied)
+    def delta_val(delta_keys, ago_keys, current_val):
+        for dk in delta_keys:
+            if dk in row and pd.notna(row.get(dk)):
+                try:
+                    return round(float(row.get(dk)), 2)
+                except (ValueError, TypeError):
+                    pass
+        for ak in ago_keys:
+            if ak in row and pd.notna(row.get(ak)):
+                try:
+                    return round(current_val - float(row.get(ak)), 2)
+                except (ValueError, TypeError):
+                    pass
+        return 0.0
+
+    d_lat_1 = delta_val(["Latency_delta_6h", "Latency_ms_delta_1"], ["Latency_ms_6h_ago", "Latency_6h_ago"], lat_ms)
+    d_lat_24 = delta_val(["Latency_delta_24h", "Latency_ms_delta_24h"], ["Latency_ms_24h_ago", "Latency_24h_ago"], lat_ms)
+    d_loss_1 = delta_val(["Packet_Loss_delta_6h", "Packet_Loss_pct_delta_1"], ["Packet_Loss_pct_6h_ago"], loss)
+    d_loss_24 = delta_val(["Packet_Loss_delta_24h", "Packet_Loss_pct_delta_24h"], ["Packet_Loss_pct_24h_ago"], loss)
+    d_tp_1 = delta_val(["Throughput_delta_6h", "Throughput_Mbps_delta_1"], ["Throughput_Mbps_6h_ago"], tp)
+    d_tp_24 = delta_val(["Throughput_delta_24h", "Throughput_Mbps_delta_24h"], ["Throughput_Mbps_24h_ago"], tp)
+    d_util_1 = delta_val(["Resource_Utilization_delta_6h", "Resource_Utilization_pct_delta_1"], ["Resource_Utilization_pct_6h_ago"], util)
+    d_util_24 = delta_val(["Resource_Utilization_delta_24h", "Resource_Utilization_pct_delta_24h"], ["Resource_Utilization_pct_24h_ago"], util)
+
     tp_per_user = round(tp / max(1, users), 4)
     sig_quality = round(min(100.0, max(0.0, ((sig + 120.0) / 70.0) * 100.0)), 1)
     stress_idx = round((load + util + (loss * 5.0) + (cdr * 5.0)) / 4.0, 1)
@@ -2231,6 +2552,14 @@ def evaluate_single_telemetry(row: dict) -> dict:
         "resource_utilization_pct": round(util, 1),
         "call_drop_rate_pct": round(cdr, 2),
         "signal_strength_dbm": round(sig, 1),
+        "latency_delta_1": d_lat_1,
+        "latency_delta_24h": d_lat_24,
+        "packet_loss_delta_1": d_loss_1,
+        "packet_loss_delta_24h": d_loss_24,
+        "throughput_delta_1": d_tp_1,
+        "throughput_delta_24h": d_tp_24,
+        "resource_util_delta_1": d_util_1,
+        "resource_util_delta_24h": d_util_24,
         "throughput_per_user_mbps": tp_per_user,
         "signal_quality_pct": sig_quality,
         "network_stress_index": stress_idx,
@@ -2400,8 +2729,9 @@ async def batch_upload_endpoint(
     uploaded_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     persisted_to_db = False
 
-    # Store batch upload audit & scored results in PostgreSQL `batch_uploads` ONLY
-    # (never touches `assets` or `ASSET_GEO_LOOKUP`, keeping the global map clean).
+    # Store batch upload audit & scored results in PostgreSQL `batch_uploads`
+    # AND merge real uploaded batches into the live fleet (`assets`, `operator_intelligence`,
+    # `df_intel`, `ASSET_GEO_LOOKUP`) so Overview, Work Queue, Map, and Asset Registry reflect them!
     _conn = get_db_connection(timeout=5)
     if _conn is not None:
         try:
@@ -2429,10 +2759,18 @@ async def batch_upload_endpoint(
             )
             _conn.commit()
             _cur.close()
-            _conn.close()
             persisted_to_db = True
         except Exception as _be:
             print(f"[BATCH-UPLOAD] DB save note: {_be}")
+
+    if not is_sample_requested:
+        ingest_batch_assets_into_fleet(processed, upload_id, conn=_conn)
+
+    if _conn is not None:
+        try:
+            _conn.close()
+        except Exception:
+            pass
 
     SAVED_BATCH_UPLOADS.insert(
         0,
@@ -2587,10 +2925,11 @@ async def get_batch_upload_detail(upload_id: str):
 
 @app.delete("/api/batch-uploads/{upload_id}")
 async def delete_batch_upload(upload_id: str):
-    """Delete a saved batch dataset evaluation from PostgreSQL."""
+    """Delete a saved batch dataset evaluation and its fleet assets from PostgreSQL."""
     global SAVED_BATCH_UPLOADS
     SAVED_BATCH_UPLOADS = [u for u in SAVED_BATCH_UPLOADS if u["upload_id"] != upload_id]
     _conn = get_db_connection(timeout=4)
+    remove_batch_assets_from_fleet(upload_id, conn=_conn)
     if _conn is not None:
         try:
             _cur = _conn.cursor()

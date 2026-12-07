@@ -22,7 +22,7 @@ export const FleetHealthCards: React.FC<FleetHealthCardsProps> = ({ data, mode }
     {
       title: 'Total Fleet Assets',
       value: totalAssets.toLocaleString(),
-      subtext: '500 synthetic nodes tracked',
+      subtext: `${totalAssets.toLocaleString()} fleet nodes tracked`,
       badge: '100% Ingestion',
       icon: Database,
       iconColor: 'text-indigo-600',

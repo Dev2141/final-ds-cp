@@ -44,3 +44,5 @@ Thumbs.db
 
 # Local batch test datasets (never commit to remote)
 *udaipur*.csv
+*jaipur*.csv
+*jaipur*.xlsx
